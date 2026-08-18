@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Agent Interface</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Phosphor Icons for modern, clean iconography similar to Google's -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <link rel="stylesheet" href="Style.css">
+</head>
+
+<body class="h-screen flex overflow-hidden selection:bg-blue-500/30">
+
+    <!-- Sidebar -->
+    <aside id="sidebar"
+        class="sidebar-transition w-[280px] h-full bg-[#1e1f20] flex flex-col flex-shrink-0 absolute md:relative z-40 transform -translate-x-full md:translate-x-0">
+        <!-- Sidebar Top: Menu toggle and New Chat -->
+        <div class="p-4 flex items-center justify-between">
+            <button onclick="toggleSidebar()" class="p-2 hover:bg-[#333537] rounded-full transition-colors md:hidden">
+                <i class="ph ph-list text-2xl text-[#c4c7c5]"></i>
+            </button>
+            <button onclick="startNewChat()" class="p-2 hover:bg-[#333537] rounded-full transition-colors ml-auto" title="New chat">
+                <i class="ph ph-note-pencil text-2xl text-[#c4c7c5]"></i>
+            </button>
+        </div>
+
+        <!-- Sidebar Navigation -->
+        <div class="flex-1 overflow-y-auto px-3 py-2 space-y-1">
+            <p class="text-xs font-semibold text-[#c4c7c5] px-3 mb-2 mt-4 uppercase tracking-wider">Project Features</p>
+
+            <button type="button" onclick="handleSidebarFeature('langsmith')"
+                class="w-full flex items-center gap-3 px-3 py-2.5 rounded-full hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
+                <i class="ph ph-clock-counter-clockwise text-xl"></i>
+                LangSmith Traces
+            </button>
+            <button type="button" onclick="handleSidebarFeature('rag')"
+                class="w-full flex items-center gap-3 px-3 py-2.5 rounded-full hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
+                <i class="ph ph-database text-xl text-blue-400"></i>
+                Vector DB (FAISS)
+            </button>
+            <button type="button" onclick="handleSidebarFeature('agents')"
+                class="w-full flex items-center gap-3 px-3 py-2.5 rounded-full hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
+                <i class="ph ph-plugs-connected text-xl text-green-400"></i>
+                Active Agents
+            </button>
+
+            <div class="my-4 border-t border-[#333537]"></div>
+
+            <button type="button" onclick="handleSidebarFeature('settings')"
+                class="w-full flex items-center gap-3 px-3 py-2.5 rounded-full hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
+                <i class="ph ph-gear text-xl"></i>
+                Settings
+            </button>
+            <button type="button" onclick="handleSidebarFeature('help')"
+                class="w-full flex items-center gap-3 px-3 py-2.5 rounded-full hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
+                <i class="ph ph-info text-xl"></i>
+                Project Help
+            </button>
+        </div>
+
+        <!-- Sidebar Bottom: Location Details -->
+        <div class="p-4 mt-auto">
+            <div
+                class="flex items-start gap-3 px-3 py-2 rounded-xl hover:bg-[#333537] transition-colors cursor-pointer">
+                <div class="w-2 h-2 mt-1.5 rounded-full bg-blue-500"></div>
+                <div class="flex flex-col">
+                    <span id="location-primary" class="text-xs text-[#e3e3e3]">Location unavailable</span>
+                    <span id="location-secondary" class="text-[10px] text-[#c4c7c5]">Click update to detect your location</span>
+                    <button id="location-refresh" type="button" onclick="updateUserLocation()" class="text-[10px] text-blue-400 mt-0.5 text-left hover:underline">Update location</button>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Overlay for mobile sidebar -->
+    <div id="mobile-overlay" onclick="toggleSidebar()" class="fixed inset-0 bg-black/50 z-30 hidden md:hidden"></div>
+
+    <!-- Main Content Wrapper -->
+    <main class="flex-1 flex flex-col h-full relative w-full">
+
+        <!-- Header -->
+        <header class="flex items-center justify-between p-4 z-10">
+            <div class="flex items-center gap-4">
+                <button onclick="toggleSidebar()" class="p-2 hover:bg-[#1e1f20] rounded-full transition-colors">
+                    <i class="ph ph-list text-2xl text-[#c4c7c5]"></i>
+                </button>
+                <span class="text-xl font-medium text-[#e3e3e3]">Research Assistant</span>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <div
+                    class="hidden sm:flex items-center bg-[#1e1f20] rounded-lg px-2 py-1 text-xs font-medium text-[#e3e3e3] border border-[#333537]">
+                    PRO
+                </div>
+                <!-- Profile Avatar -->
+                <div
+                    class="w-8 h-8 rounded-full bg-white flex items-center justify-center overflow-hidden border border-[#333537] cursor-pointer">
+                    <span class="text-black font-bold text-xs">AI</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Center Content (Greeting & Input) -->
+        <div
+            class="flex-1 flex flex-col items-center justify-end md:justify-center px-4 sm:px-6 md:px-8 pb-6 md:pb-12 overflow-y-auto">
+
+            <div id="chat-container" class="w-full max-w-3xl flex flex-col items-start mb-8 md:mb-12 mt-auto md:mt-0 space-y-6">
+                <!-- Initial Greeting -->
+                <div id="greeting" class="w-full flex flex-col items-start">
+                    <h1 class="text-4xl sm:text-5xl font-medium mb-2 flex items-center gap-3">
+                        <i class="ph-fill ph-sparkle text-[#4285f4]"></i>
+                        <span class="gradient-text">Hi Mr.</span>
+                    </h1>
+                    <h2 class="text-3xl sm:text-5xl font-medium text-[#c4c7c5]">
+                        Where should we start?
+                    </h2>
+                </div>
+            </div>
+
+            <!-- Input Box Area -->
+            <div class="w-full max-w-3xl relative">
+
+                <!-- Tools Dropdown Popover (Matches Screenshot 2) -->
+                <div id="tools-dropdown"
+                    class="absolute bottom-[80px] left-0 md:left-12 w-64 bg-[#282a2c] rounded-2xl shadow-xl border border-[#333537] overflow-hidden hidden z-50 transform transition-all">
+                    <div class="px-4 py-3 text-xs font-semibold text-[#c4c7c5] uppercase tracking-wider">Agents & Tools
+                    </div>
+                    <ul class="flex flex-col pb-2">
+                        <!-- Customized for your project features -->
+                        <li>
+                            <button type="button" onclick="applyToolSelection('web-search')"
+                                class="w-full flex items-center justify-between px-4 py-3 hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
+                                <span class="flex items-center gap-3"><i class="ph ph-globe text-lg"></i> Web Search
+                                    Agent</span>
+                                <span
+                                    class="text-[10px] bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded-full">New</span>
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" onclick="applyToolSelection('ocr')"
+                                class="w-full flex items-center justify-between px-4 py-3 hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
+                                <span class="flex items-center gap-3"><i class="ph ph-scan text-lg"></i> OCR
+                                    Scanner</span>
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" onclick="applyToolSelection('rag')"
+                                class="w-full flex items-center justify-between px-4 py-3 hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
+                                <span class="flex items-center gap-3"><i
+                                        class="ph ph-magnifying-glass-plus text-lg"></i> RAG Retrieval</span>
+                                <span
+                                    class="text-[10px] bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded-full">New</span>
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" onclick="applyToolSelection('langsmith')"
+                                class="w-full flex items-center justify-between px-4 py-3 hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
+                                <span class="flex items-center gap-3"><i class="ph ph-monitor-play text-lg"></i>
+                                    LangSmith Monitor</span>
+                            </button>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- Input Field Container -->
+                <div
+                    class="bg-[#1e1f20] rounded-[32px] sm:rounded-full flex flex-col sm:flex-row items-center p-2 border border-[#333537] shadow-lg focus-within:ring-1 focus-within:ring-[#4285f4] transition-shadow">
+
+                    <input id="image-input" type="file" accept="image/*,.pdf,application/pdf" class="hidden" onchange="handleFileSelect(event)">
+
+                    <div class="flex items-center gap-1 w-full sm:w-auto px-2 mb-2 sm:mb-0">
+                        <button onclick="document.getElementById('image-input').click()" class="p-2.5 hover:bg-[#333537] rounded-full transition-colors text-[#c4c7c5]"
+                            title="Upload image/file">
+                            <i class="ph ph-plus text-xl"></i>
+                        </button>
+                        <button onclick="toggleTools()" id="tools-btn"
+                            class="flex items-center gap-2 px-3 py-2 hover:bg-[#333537] rounded-full transition-colors text-[#c4c7c5] text-sm">
+                            <i class="ph ph-faders text-lg"></i> Tools
+                        </button>
+                    </div>
+
+                    <div class="flex-1 w-full px-2">
+                        <!-- Textarea that auto-grows could go here, using standard input for simplicity mimicking screenshot -->
+                        <input type="text" id="chat-input" placeholder="Ask about RAG, OCR, or Search..."
+                            class="w-full bg-transparent border-none outline-none text-[#e3e3e3] placeholder-[#c4c7c5] py-3 px-2 text-base" onkeypress="if(event.key === 'Enter') sendMessage()">
+                        <div id="selected-file" class="hidden text-xs text-[#c4c7c5] px-2 pb-1"></div>
+                    </div>
+
+                    <div
+                        class="flex items-center gap-2 w-full sm:w-auto px-2 mt-2 sm:mt-0 justify-between sm:justify-end relative">
+                        <button onclick="togglePro()" id="pro-btn"
+                            class="flex items-center gap-1 px-3 py-1.5 hover:bg-[#333537] rounded-full transition-colors text-[#c4c7c5] text-sm">
+                            <span id="pro-mode-label">Pro</span> <i class="ph ph-caret-down text-xs"></i>
+                        </button>
+                        <!-- Pro Dropdown Popover -->
+                        <div id="pro-dropdown"
+                            class="absolute bottom-[110%] right-8 sm:right-16 mb-2 w-56 bg-[#282a2c] rounded-2xl shadow-xl border border-[#333537] overflow-hidden hidden z-50 transform transition-all">
+                            <ul class="flex flex-col py-2">
+                                <li>
+                                    <button type="button" onclick="applyProSelection('fast')"
+                                        id="pro-option-fast"
+                                        class="w-full flex items-center justify-between px-4 py-2.5 hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
+                                        <div class="flex items-center gap-3">
+                                            <i class="ph ph-lightning text-lg"></i>
+                                            Fast Response
+                                        </div>
+                                        <i id="pro-check-fast" class="ph ph-check text-blue-400 hidden"></i>
+                                    </button>
+                                </li>
+                                <li>
+                                    <button type="button" onclick="applyProSelection('think')"
+                                        id="pro-option-think"
+                                        class="w-full flex items-center justify-between px-4 py-2.5 hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
+                                        <div class="flex items-center gap-3">
+                                            <i class="ph ph-brain text-lg"></i>
+                                            Think
+                                        </div>
+                                        <i id="pro-check-think" class="ph ph-check text-blue-400 hidden"></i>
+                                    </button>
+                                </li>
+                                <li>
+                                    <button type="button" onclick="applyProSelection('pro')"
+                                        id="pro-option-pro"
+                                        class="w-full flex items-center justify-between px-4 py-2.5 hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
+                                        <div class="flex items-center gap-3">
+                                            <i class="ph-fill ph-sparkle text-lg text-blue-400"></i>
+                                            Pro
+                                        </div>
+                                        <i id="pro-check-pro" class="ph ph-check text-blue-400 hidden"></i>
+                                    </button>
+                                </li>
+                            </ul>
+                        </div>
+                        <div class="flex gap-1">
+                            <button id="mic-btn" type="button" onclick="toggleVoiceInput()" class="p-2.5 hover:bg-[#333537] rounded-full transition-colors text-[#c4c7c5]" title="Voice input">
+                                <i class="ph ph-microphone text-xl"></i>
+                            </button>
+                            <!-- Send Button (Appears when typing usually, keeping it visible for UX) -->
+                            <button id="send-btn" onclick="sendMessage()" class="p-2.5 hover:bg-[#333537] rounded-full transition-colors text-[#c4c7c5]">
+                                <i class="ph-fill ph-paper-plane-right text-xl"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Suggestion Pills -->
+                <div class="flex flex-wrap justify-center sm:justify-start gap-2 mt-4 sm:mt-6 px-2">
+                    <button type="button" onclick="applyToolSelection('web-search')"
+                        class="bg-[#1e1f20] hover:bg-[#333537] border border-[#333537] text-[#c4c7c5] text-sm px-4 py-2 rounded-full transition-colors flex items-center gap-2">
+                        <i class="ph ph-magnifying-glass text-[#4285f4]"></i> Internet Search
+                    </button>
+                    <button type="button" onclick="applyToolSelection('ocr')"
+                        class="bg-[#1e1f20] hover:bg-[#333537] border border-[#333537] text-[#c4c7c5] text-sm px-4 py-2 rounded-full transition-colors flex items-center gap-2">
+                        <i class="ph ph-scan text-[#d96570]"></i> Extract Text (OCR)
+                    </button>
+                    <button type="button" onclick="applyToolSelection('rag')"
+                        class="bg-[#1e1f20] hover:bg-[#333537] border border-[#333537] text-[#c4c7c5] text-sm px-4 py-2 rounded-full transition-colors flex items-center gap-2">
+                        <i class="ph ph-database text-[#f4b400]"></i> Query Vector DB
+                    </button>
+                    <button type="button" onclick="applyToolSelection('langsmith')"
+                        class="bg-[#1e1f20] hover:bg-[#333537] border border-[#333537] text-[#c4c7c5] text-sm px-4 py-2 rounded-full transition-colors hidden sm:flex items-center gap-2">
+                        Review LangSmith
+                    </button>
+                </div>
+
+                <p class="text-center text-[11px] text-[#c4c7c5] mt-6 mb-2">
+                    Agents may produce inaccurate information. Please verify retrieved (RAG) data.
+                </p>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // State management
+        let sidebarOpen = false;
+        let toolsOpen = false;
+        let proOpen = false;
+
+        // Elements
+        const sidebar = document.getElementById('sidebar');
+        const overlay = document.getElementById('mobile-overlay');
+        const toolsDropdown = document.getElementById('tools-dropdown');
+        const toolsBtn = document.getElementById('tools-btn');
+        const proDropdown = document.getElementById('pro-dropdown');
+        const proBtn = document.getElementById('pro-btn');
+        const proModeLabel = document.getElementById('pro-mode-label');
+        const micBtn = document.getElementById('mic-btn');
+        const locationPrimary = document.getElementById('location-primary');
+        const locationSecondary = document.getElementById('location-secondary');
+        const locationRefreshBtn = document.getElementById('location-refresh');
+        const API_BASE_URL = 'http://localhost:8000';
+        let selectedImageBase64 = null;
+        let selectedImageMimeType = null;
+        let selectedImageName = null;
+        let selectedDocumentBase64 = null;
+        let selectedDocumentMimeType = null;
+        let selectedDocumentName = null;
+        let selectedProMode = localStorage.getItem('chat_mode') || 'pro';
+        let recognition = null;
+        let isListening = false;
+        let detectedLocationPrimary = localStorage.getItem('user_location_primary') || null;
+        let detectedLocationSecondary = localStorage.getItem('user_location_secondary') || null;
+        let detectedLatitude = localStorage.getItem('user_location_latitude') || null;
+        let detectedLongitude = localStorage.getItem('user_location_longitude') || null;
+        let userHasInteracted = false;
+        let historyHydrated = false;
+
+        function getOrCreateSessionId() {
+            const key = 'chat_session_id';
+            let value = localStorage.getItem(key);
+            if (!value) {
+                value = (window.crypto && crypto.randomUUID)
+                    ? crypto.randomUUID()
+                    : `session-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+                localStorage.setItem(key, value);
+            }
+            return value;
+        }
+
+        const chatSessionId = getOrCreateSessionId();
+
+        function escapeHtml(text) {
+            return String(text)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function formatAssistantContent(text) {
+            const escaped = escapeHtml(String(text || ''));
+
+            // Support markdown emphasis used by backend blocks (e.g., References:)
+            let formatted = escaped.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+
+            // Support markdown links emitted by backend: [Title](https://example.com)
+            formatted = formatted.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_match, label, rawUrl) => {
+                const clean = String(rawUrl).replace(/[),.;]+$/g, '');
+                const trailing = String(rawUrl).slice(clean.length);
+                const href = clean.replace(/&amp;/g, '&');
+                return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="text-blue-400 underline break-all">${label}</a>${trailing}`;
+            });
+
+            // Also linkify plain URLs that are not wrapped in markdown
+            formatted = formatted.replace(/(^|[\s>(])(https?:\/\/[^\s<]+)/g, (_match, prefix, rawUrl) => {
+                const clean = String(rawUrl).replace(/[),.;]+$/g, '');
+                const trailing = String(rawUrl).slice(clean.length);
+                const href = clean.replace(/&amp;/g, '&');
+                return `${prefix}<a href="${href}" target="_blank" rel="noopener noreferrer" class="text-blue-400 underline break-all">${clean}</a>${trailing}`;
+            });
+
+            return formatted.replace(/\n/g, '<br>');
+        }
+
+        function appendUserMessage(content) {
+            const chatContainer = document.getElementById('chat-container');
+            const userMsgDiv = document.createElement('div');
+            userMsgDiv.className = 'w-full flex justify-end';
+            userMsgDiv.innerHTML = `
+                <div class="bg-[#333537] text-white px-4 py-2 rounded-2xl max-w-[80%] rounded-tr-sm">
+                    ${escapeHtml(content).replace(/\n/g, '<br>')}
+                </div>
+            `;
+            chatContainer.appendChild(userMsgDiv);
+        }
+
+        function appendAssistantMessage(content) {
+            const chatContainer = document.getElementById('chat-container');
+            const assistantDiv = document.createElement('div');
+            assistantDiv.className = 'w-full flex justify-start items-start gap-3';
+            assistantDiv.innerHTML = `
+                <i class="ph-fill ph-sparkle text-[#4285f4] text-xl mt-1"></i>
+                <div class="text-[#e3e3e3] prose prose-invert max-w-none">
+                    ${formatAssistantContent(content)}
+                </div>
+            `;
+            chatContainer.appendChild(assistantDiv);
+        }
+
+        function setLocationState(primary, secondary, loading = false) {
+            locationPrimary.textContent = primary;
+            locationSecondary.textContent = secondary;
+            locationRefreshBtn.disabled = loading;
+            locationRefreshBtn.textContent = loading ? 'Detecting location...' : 'Update location';
+            locationRefreshBtn.classList.toggle('opacity-60', loading);
+        }
+
+        function saveLocationSnapshot(primary, secondary) {
+            detectedLocationPrimary = primary;
+            detectedLocationSecondary = secondary;
+            localStorage.setItem('user_location_primary', primary);
+            localStorage.setItem('user_location_secondary', secondary);
+        }
+
+        function saveLocationCoordinates(latitude, longitude) {
+            detectedLatitude = latitude != null ? String(latitude) : null;
+            detectedLongitude = longitude != null ? String(longitude) : null;
+
+            if (detectedLatitude && detectedLongitude) {
+                localStorage.setItem('user_location_latitude', detectedLatitude);
+                localStorage.setItem('user_location_longitude', detectedLongitude);
+            } else {
+                localStorage.removeItem('user_location_latitude');
+                localStorage.removeItem('user_location_longitude');
+            }
+        }
+
+        function restoreSavedLocation() {
+            const savedPrimary = localStorage.getItem('user_location_primary');
+            const savedSecondary = localStorage.getItem('user_location_secondary');
+            if (savedPrimary && savedSecondary) {
+                detectedLocationPrimary = savedPrimary;
+                detectedLocationSecondary = savedSecondary;
+                setLocationState(savedPrimary, savedSecondary, false);
+            }
+        }
+
+        async function reverseGeocode(latitude, longitude) {
+            const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}`;
+            const response = await fetch(url, {
+                headers: {
+                    'Accept': 'application/json'
+                }
+            });
+            if (!response.ok) {
+                throw new Error('Reverse geocoding failed');
+            }
+
+            const data = await response.json();
+            const address = data.address || {};
+            const city = address.city || address.town || address.village || address.county || 'Unknown area';
+            const country = address.country || 'Unknown country';
+            return {
+                primary: `${city}, ${country}`,
+                secondary: 'Using precise browser location'
+            };
+        }
+
+        async function fetchApproximateLocationFromIP() {
+            const response = await fetch('https://ipwho.is/');
+            if (!response.ok) {
+                throw new Error('IP lookup failed');
+            }
+
+            const data = await response.json();
+            if (data.success === false) {
+                throw new Error(data.message || 'IP lookup failed');
+            }
+
+            const city = data.city || data.region || 'Unknown area';
+            const country = data.country || 'Unknown country';
+            return {
+                primary: `${city}, ${country}`,
+                secondary: 'Approximate location from your IP address'
+            };
+        }
+
+        async function updateUserLocation() {
+            setLocationState('Detecting location...', 'Requesting permission or IP lookup', true);
+
+            const applyResolvedLocation = (result) => {
+                setLocationState(result.primary, result.secondary, false);
+                saveLocationSnapshot(result.primary, result.secondary);
+                saveLocationCoordinates(result.latitude, result.longitude);
+            };
+
+            const fallbackToIP = async () => {
+                try {
+                    const ipLocation = await fetchApproximateLocationFromIP();
+                    applyResolvedLocation(ipLocation);
+                } catch (_error) {
+                    saveLocationCoordinates(null, null);
+                    setLocationState('Location unavailable', 'Could not detect location from browser or IP', false);
+                }
+            };
+
+            if (!navigator.geolocation) {
+                await fallbackToIP();
+                return;
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                async (position) => {
+                    try {
+                        const preciseLocation = await reverseGeocode(
+                            position.coords.latitude,
+                            position.coords.longitude
+                        );
+                        preciseLocation.latitude = position.coords.latitude;
+                        preciseLocation.longitude = position.coords.longitude;
+                        applyResolvedLocation(preciseLocation);
+                    } catch (_error) {
+                        await fallbackToIP();
+                    }
+                },
+                async () => {
+                    await fallbackToIP();
+                },
+                {
+                    enableHighAccuracy: true,
+                    timeout: 10000,
+                    maximumAge: 300000,
+                }
+            );
+        }
+
+        async function loadConversationHistory() {
+            if (historyHydrated || userHasInteracted) {
+                return;
+            }
+
+            const chatContainer = document.getElementById('chat-container');
+            const greeting = document.getElementById('greeting');
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/chat/history/${chatSessionId}`);
+                const data = await response.json();
+                const messages = Array.isArray(data.messages) ? data.messages : [];
+
+                if (userHasInteracted) {
+                    return;
+                }
+
+                if (!messages.length) {
+                    historyHydrated = true;
+                    return;
+                }
+
+                if (greeting) {
+                    greeting.style.display = 'none';
+                }
+
+                for (const message of messages) {
+                    if (message.role === 'user') {
+                        appendUserMessage(message.content || '');
+                    } else {
+                        appendAssistantMessage(message.content || '');
+                    }
+                }
+
+                const mainContent = document.querySelector('main > div.overflow-y-auto');
+                mainContent.scrollTop = mainContent.scrollHeight;
+                historyHydrated = true;
+            } catch (err) {
+                console.warn('Could not load previous chat history:', err);
+            }
+        }
+
+        function handleFileSelect(event) {
+            const file = event.target.files?.[0];
+            const fileLabel = document.getElementById('selected-file');
+
+            if (!file) {
+                clearSelectedFile();
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = () => {
+                const result = String(reader.result || '');
+
+                if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+                    selectedDocumentBase64 = result.split(',')[1] || null;
+                    selectedDocumentMimeType = 'application/pdf';
+                    selectedDocumentName = file.name;
+
+                    selectedImageBase64 = null;
+                    selectedImageMimeType = null;
+                    selectedImageName = null;
+
+                    fileLabel.classList.remove('hidden');
+                    fileLabel.textContent = `Selected PDF: ${file.name}`;
+                    return;
+                }
+
+                if (!file.type.startsWith('image/')) {
+                    fileLabel.classList.remove('hidden');
+                    fileLabel.textContent = 'Only image or PDF uploads are supported right now.';
+                    clearSelectedFile(false);
+                    return;
+                }
+
+                selectedImageBase64 = result.split(',')[1] || null;
+                selectedImageMimeType = file.type;
+                selectedImageName = file.name;
+                selectedDocumentBase64 = null;
+                selectedDocumentMimeType = null;
+                selectedDocumentName = null;
+                fileLabel.classList.remove('hidden');
+                fileLabel.textContent = `Selected image: ${file.name}`;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function clearSelectedFile(clearInput = true) {
+            selectedImageBase64 = null;
+            selectedImageMimeType = null;
+            selectedImageName = null;
+            selectedDocumentBase64 = null;
+            selectedDocumentMimeType = null;
+            selectedDocumentName = null;
+
+            const fileLabel = document.getElementById('selected-file');
+            const imageInput = document.getElementById('image-input');
+            fileLabel.textContent = '';
+            fileLabel.classList.add('hidden');
+
+            if (clearInput && imageInput) {
+                imageInput.value = '';
+            }
+        }
+
+        function applyToolSelection(tool) {
+            const inputField = document.getElementById('chat-input');
+            const imageInput = document.getElementById('image-input');
+
+            if (tool === 'web-search') {
+                inputField.value = 'Search the web for: ';
+            } else if (tool === 'ocr') {
+                inputField.value = 'Extract text from this image';
+                if (imageInput) {
+                    imageInput.click();
+                }
+            } else if (tool === 'rag') {
+                inputField.value = 'Use project knowledge base to answer: ';
+            } else if (tool === 'langsmith') {
+                inputField.value = 'Summarize recent LangSmith trace insights';
+            }
+
+            inputField.focus();
+
+            toolsOpen = false;
+            toolsDropdown.classList.add('hidden');
+            toolsBtn.classList.remove('bg-[#333537]');
+        }
+
+        function startNewChat() {
+            localStorage.removeItem('chat_session_id');
+            window.location.reload();
+        }
+
+        function handleSidebarFeature(feature) {
+            const inputField = document.getElementById('chat-input');
+            const greeting = document.getElementById('greeting');
+            const mainContent = document.querySelector('main > div.overflow-y-auto');
+
+            if (greeting) {
+                greeting.style.display = 'none';
+            }
+
+            if (feature === 'langsmith') {
+                applyToolSelection('langsmith');
+                appendAssistantMessage('LangSmith mode selected. Opening LangSmith in a new tab.');
+                window.open('https://smith.langchain.com/', '_blank', 'noopener,noreferrer');
+                mainContent.scrollTop = mainContent.scrollHeight;
+                return;
+            }
+
+            if (feature === 'rag') {
+                applyToolSelection('rag');
+                appendAssistantMessage('Vector DB (FAISS) mode selected. Type your question and press Send to query RAG.');
+                inputField.focus();
+                mainContent.scrollTop = mainContent.scrollHeight;
+                return;
+            }
+
+            if (feature === 'agents') {
+                if (!toolsOpen) {
+                    toggleTools();
+                }
+                appendAssistantMessage('Active Agents panel opened. Choose Web Search, OCR, RAG, or LangSmith tool.');
+                mainContent.scrollTop = mainContent.scrollHeight;
+                return;
+            }
+
+            if (feature === 'settings') {
+                if (!proOpen) {
+                    togglePro();
+                }
+                appendAssistantMessage('Settings opened. Choose Fast, Think, or Pro mode.');
+                mainContent.scrollTop = mainContent.scrollHeight;
+                return;
+            }
+
+            if (feature === 'help') {
+                const helpText = 'Quick help: use Tools for Web Search/OCR/RAG, click Update location, and press Send after entering your prompt.';
+                appendAssistantMessage(helpText);
+                mainContent.scrollTop = mainContent.scrollHeight;
+            }
+        }
+
+        function applyProSelection(mode) {
+            const modes = ['fast', 'think', 'pro'];
+            selectedProMode = modes.includes(mode) ? mode : 'pro';
+            localStorage.setItem('chat_mode', selectedProMode);
+
+            const labels = {
+                fast: 'Fast',
+                think: 'Think',
+                pro: 'Pro'
+            };
+            proModeLabel.textContent = labels[selectedProMode] || 'Pro';
+
+            modes.forEach((item) => {
+                const option = document.getElementById(`pro-option-${item}`);
+                const check = document.getElementById(`pro-check-${item}`);
+
+                if (!option || !check) return;
+
+                if (item === selectedProMode) {
+                    option.classList.add('bg-[#333537]/50');
+                    check.classList.remove('hidden');
+                } else {
+                    option.classList.remove('bg-[#333537]/50');
+                    check.classList.add('hidden');
+                }
+            });
+
+            proOpen = false;
+            proDropdown.classList.add('hidden');
+            proBtn.classList.remove('bg-[#333537]');
+        }
+
+        function initializeVoiceRecognition() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                return null;
+            }
+
+            const instance = new SpeechRecognition();
+            instance.lang = 'en-US';
+            instance.interimResults = true;
+            instance.continuous = false;
+
+            instance.onresult = (event) => {
+                const transcript = Array.from(event.results)
+                    .map(result => result[0]?.transcript || '')
+                    .join('')
+                    .trim();
+                if (transcript) {
+                    document.getElementById('chat-input').value = transcript;
+                }
+            };
+
+            instance.onend = () => {
+                isListening = false;
+                micBtn.classList.remove('text-red-400', 'bg-[#333537]');
+                micBtn.classList.add('text-[#c4c7c5]');
+            };
+
+            instance.onerror = () => {
+                isListening = false;
+                micBtn.classList.remove('text-red-400', 'bg-[#333537]');
+                micBtn.classList.add('text-[#c4c7c5]');
+            };
+
+            return instance;
+        }
+
+        function toggleVoiceInput() {
+            if (!recognition) {
+                recognition = initializeVoiceRecognition();
+            }
+
+            if (!recognition) {
+                alert('Voice input is not supported in this browser. Use Chrome/Edge on localhost.');
+                return;
+            }
+
+            if (isListening) {
+                recognition.stop();
+                return;
+            }
+
+            try {
+                recognition.start();
+                isListening = true;
+                micBtn.classList.remove('text-[#c4c7c5]');
+                micBtn.classList.add('text-red-400', 'bg-[#333537]');
+            } catch (_err) {
+                isListening = false;
+            }
+        }
+
+        // Toggle Sidebar function (especially for mobile)
+        function toggleSidebar() {
+            sidebarOpen = !sidebarOpen;
+            if (sidebarOpen) {
+                sidebar.classList.remove('-translate-x-full');
+                overlay.classList.remove('hidden');
+            } else {
+                sidebar.classList.add('-translate-x-full');
+                overlay.classList.add('hidden');
+            }
+        }
+
+        // Toggle Tools Popover
+        function toggleTools() {
+            toolsOpen = !toolsOpen;
+            if (toolsOpen) {
+                toolsDropdown.classList.remove('hidden');
+                toolsBtn.classList.add('bg-[#333537]'); // highlight active button
+            } else {
+                toolsDropdown.classList.add('hidden');
+                toolsBtn.classList.remove('bg-[#333537]');
+            }
+        }
+
+        // Toggle Pro Popover
+        function togglePro() {
+            proOpen = !proOpen;
+            if (proOpen) {
+                proDropdown.classList.remove('hidden');
+                proBtn.classList.add('bg-[#333537]'); // highlight active button
+            } else {
+                proDropdown.classList.add('hidden');
+                proBtn.classList.remove('bg-[#333537]');
+            }
+        }
+
+        // Close popovers if clicking outside
+        document.addEventListener('click', (e) => {
+            // Close Tools Dropdown
+            if (toolsOpen && !toolsDropdown.contains(e.target) && !toolsBtn.contains(e.target)) {
+                toggleTools();
+            }
+            // Close Pro Dropdown
+            if (proOpen && !proDropdown.contains(e.target) && !proBtn.contains(e.target)) {
+                togglePro();
+            }
+        });
+
+        // Initialize display state on load based on screen width
+        window.addEventListener('resize', () => {
+            if (window.innerWidth >= 768) {
+                // Desktop
+                sidebar.classList.remove('-translate-x-full');
+                overlay.classList.add('hidden');
+                sidebarOpen = true;
+            } else {
+                // Mobile
+                sidebar.classList.add('-translate-x-full');
+                overlay.classList.add('hidden');
+                sidebarOpen = false;
+            }
+        });
+
+        // Trigger resize event on load to set initial correct state
+        window.dispatchEvent(new Event('resize'));
+        applyProSelection(selectedProMode);
+        restoreSavedLocation();
+        loadConversationHistory();
+
+        // Chat logic
+        async function sendMessage() {
+            const inputField = document.getElementById('chat-input');
+            const message = inputField.value.trim();
+            if (!message && !selectedImageBase64 && !selectedDocumentBase64) return;
+
+            userHasInteracted = true;
+
+            const chatContainer = document.getElementById('chat-container');
+            const greeting = document.getElementById('greeting');
+            
+            // Hide greeting if visible
+            if (greeting) {
+                greeting.style.display = 'none';
+            }
+
+            // Append User Message
+            const userVisibleMessage = message || 'Analyze this image';
+            const userContentToShow = selectedImageName
+                ? `${userVisibleMessage}\n[Image: ${selectedImageName}]`
+                : selectedDocumentName
+                    ? `${userVisibleMessage}\n[PDF: ${selectedDocumentName}]`
+                    : userVisibleMessage;
+            appendUserMessage(userContentToShow);
+            
+            // Clear input
+            inputField.value = '';
+
+            // Append Agent Loading Indicator
+            const agentLoadingDiv = document.createElement('div');
+            agentLoadingDiv.className = 'w-full flex justify-start items-start gap-3';
+            agentLoadingDiv.innerHTML = `
+                <i class="ph-fill ph-sparkle text-[#4285f4] text-xl mt-1"></i>
+                <div class="text-[#e3e3e3] animate-pulse">Thinking...</div>
+            `;
+            chatContainer.appendChild(agentLoadingDiv);
+
+            // Scroll to bottom
+            const mainContent = document.querySelector('main > div.overflow-y-auto');
+            mainContent.scrollTop = mainContent.scrollHeight;
+
+            try {
+                // Call FastAPI backend
+                const response = await fetch(`${API_BASE_URL}/chat`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        message: userVisibleMessage,
+                        session_id: chatSessionId,
+                        user_location_primary: detectedLocationPrimary,
+                        user_location_secondary: detectedLocationSecondary,
+                        user_latitude: detectedLatitude ? Number(detectedLatitude) : null,
+                        user_longitude: detectedLongitude ? Number(detectedLongitude) : null,
+                        image_base64: selectedImageBase64,
+                        image_mime_type: selectedImageMimeType,
+                        image_name: selectedImageName,
+                        document_base64: selectedDocumentBase64,
+                        document_mime_type: selectedDocumentMimeType,
+                        document_name: selectedDocumentName
+                    })
+                });
+
+                const data = await response.json();
+                clearSelectedFile();
+                
+                // Replace loading with actual response
+                agentLoadingDiv.innerHTML = `
+                    <i class="ph-fill ph-sparkle text-[#4285f4] text-xl mt-1"></i>
+                    <div class="text-[#e3e3e3] prose prose-invert max-w-none">
+                        ${formatAssistantContent(data.response || ('Error: ' + (data.error || data.detail || 'Unknown server error.')))}
+                    </div>
+                `;
+            } catch (error) {
+                clearSelectedFile();
+                agentLoadingDiv.innerHTML = `
+                    <i class="ph-fill ph-warning text-red-400 text-xl mt-1"></i>
+                    <div class="text-red-400">Failed to connect to backend server. Ensure FastAPI is running on port 8000.</div>
+                `;
+            }
+            mainContent.scrollTop = mainContent.scrollHeight;
+        }
+    </script>
+</body>
+
+</html>
