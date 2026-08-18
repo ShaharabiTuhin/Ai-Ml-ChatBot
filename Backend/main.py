@@ -898,7 +898,7 @@ def get_local_fallback_response(message: str) -> str:
         return "The project deadline in the local knowledge base is March 13th at 11:59 PM."
 
     if any(keyword in normalized_message for keyword in ["developer", "who made", "who built", "author"]):
-        return "The developer name in the project knowledge base is Tuhin."
+        return "The developer name in the project knowledge base is Shaharabi Tuhin."
 
     if any(keyword in normalized_message for keyword in ["requirement", "requirements", "stack", "tech stack"]):
         return "The listed requirements are Front-end (UI/UX), Back-end (FastAPI, Python), and Database (FAISS)."

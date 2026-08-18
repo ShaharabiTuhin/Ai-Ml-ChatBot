@@ -16,11 +16,8 @@ def ensure_default_knowledge_file() -> None:
     DEFAULT_KNOWLEDGE_FILE.write_text(
         """
 Project AI Chatbot Details:
-Deadline: March 13th at 11:59PM.
-Requirements: Front-end (UI/UX), Back-end (FastAPI, Python), Database (FAISS).
-Tools Needed: Internet Search, OCR, and RAG.
-Tracing: Must implement LangSmith tracing.
-Developer Name: Tuhin.
+Tools Can Do: Internet Search, OCR, and RAG.
+Developer Name: Shaharabi Tuhin.
         """.strip(),
         encoding="utf-8",
     )

@@ -1,6 +1,4 @@
 Project AI Chatbot Details:
-Deadline: March 13th at 11:59 PM.
-Requirements: Front-end (UI/UX), Back-end (FastAPI, Python), Database (FAISS).
 
 Implemented Tools and Features:
 - Internet Search with references
@@ -13,4 +11,4 @@ Implemented Tools and Features:
 - Voice input (browser speech recognition)
 - LangSmith tracing hooks for chains, tools, and retriever
 
-Developer Name: Tuhin.
+Developer Name: Shaharabi Tuhin.
