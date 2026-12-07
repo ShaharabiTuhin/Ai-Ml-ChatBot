@@ -35,7 +35,10 @@ except Exception:
 # Load environment variables
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
-CHAT_DB_PATH = BASE_DIR / "Database" / "chat_history.db"
+if os.environ.get("VERCEL"):
+    CHAT_DB_PATH = Path("/tmp") / "chat_history.db"
+else:
+    CHAT_DB_PATH = BASE_DIR / "Database" / "chat_history.db"
 
 # ---------------------------------------------------------------------------
 # Domain allow/block lists for web search quality control
