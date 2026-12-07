@@ -223,7 +223,7 @@ def should_use_search(message: str) -> bool:
             "weather", "forecast", "temperature", "sehri", "suhoor", "iftar", "prayer time", "near me",
             "what happened", "happened in", "happened on", "recent", "today in", "update on",
             "event", "protest", "election", "government", "politics", "crisis", "disaster",
-            "current", "right now", "this week", "this month",
+            "current", "right now", "this week", "this month", "who is", "prime minister", "president", "today", "todays", "at present", "nowadays",
             "tuition", "fees", "fee structure", "admission", "university", "ranking", "scholarship",
         ]
     )
@@ -510,6 +510,7 @@ def build_context_prompt(
     location_context: str = "",
 ) -> str:
     instructions = [
+        f"Today's date is {datetime.now().strftime('%d %B %Y')}. Your training knowledge may be outdated: never present past office holders, prices or events as current facts. If asked about current affairs without web context, say your information may be out of date.",
         "You are a helpful AI assistant for this project.",
         "Answer naturally and directly, similar to Gemini.",
         "If project context is relevant, use the retrieved RAG context.",
