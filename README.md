@@ -67,6 +67,22 @@ uvicorn Backend.main:app --host 127.0.0.1 --port 8000
 ### 6) Open frontend
 Open `Frontend/index.html` in your browser (or use Live Server).
 
+## Deploy on Render
+
+Create a Web Service from this repository with:
+
+- Build Command: `pip install -r requirements.txt && python Database/setup_faiss.py`
+- Start Command: `uvicorn Backend.main:app --host 0.0.0.0 --port $PORT`
+
+Set `GROQ_API_KEY` and `GOOGLE_API_KEY` in the service environment. Add
+`GOOGLE_SEARCH_API_KEY` and `GOOGLE_SEARCH_CSE_ID` to enable Google grounded
+search. LangSmith variables are optional and only needed for tracing.
+
+The FAISS index is generated during the build because it is not tracked in Git.
+Render's default filesystem is ephemeral, so SQLite chat history can be lost
+when the service restarts or redeploys; use persistent storage if history must
+survive those events.
+
 ## Supported Upload Types
 - Images (`image/png`, `image/jpeg`, `image/webp`) for OCR/image analysis
 - PDF (`application/pdf`) for document analysis and Q&A

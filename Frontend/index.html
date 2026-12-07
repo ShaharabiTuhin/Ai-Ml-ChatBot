@@ -290,7 +290,9 @@
         const locationPrimary = document.getElementById('location-primary');
         const locationSecondary = document.getElementById('location-secondary');
         const locationRefreshBtn = document.getElementById('location-refresh');
-        const API_BASE_URL = 'http://localhost:8000';
+        const isLocalDevelopment = location.protocol === 'file:' ||
+            ['localhost', '127.0.0.1'].includes(location.hostname);
+        const API_BASE_URL = isLocalDevelopment ? 'http://localhost:8000' : '';
         let selectedImageBase64 = null;
         let selectedImageMimeType = null;
         let selectedImageName = null;
