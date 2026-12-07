@@ -1567,7 +1567,16 @@ def do_image_chat(message: str, image_base64: str, image_mime_type: str, session
         resp = get_gemini_llm().invoke([HumanMessage(content=content)])
         return normalize_response_content(resp.content)
     except Exception as exc:
-        logger.warning("Gemini vision failed, trying local OCR fallback: %s", exc)
+        logger.warning("Gemini vision failed, trying Groq vision: %s", exc)
+
+    try:
+        from langchain_groq import ChatGroq
+        vision_model = os.getenv("GROQ_VISION_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct")
+        vision = ChatGroq(model=vision_model, temperature=0.2)
+        resp = vision.invoke([HumanMessage(content=content)])
+        return normalize_response_content(resp.content)
+    except Exception as exc:
+        logger.warning("Groq vision failed, trying local OCR fallback: %s", exc)
 
     extracted_text = local_ocr_extract_text(image_bytes)
     if not extracted_text:

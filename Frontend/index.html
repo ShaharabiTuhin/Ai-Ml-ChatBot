@@ -9,6 +9,7 @@
     <!-- Phosphor Icons for modern, clean iconography similar to Google's -->
     <script src="https://unpkg.com/@phosphor-icons/web"></script>
     <link rel="stylesheet" href="Style.css">
+<style>.prose, .prose p, .prose li { overflow-wrap: anywhere; } .prose table { display: block; overflow-x: auto; max-width: 100%; } .prose img { max-width: 100%; height: auto; } @media (max-width: 640px) { .prose { font-size: 14px; } }</style>
 </head>
 
 <body class="h-screen flex overflow-hidden selection:bg-blue-500/30">
@@ -343,7 +344,8 @@
                 const clean = String(rawUrl).replace(/[),.;]+$/g, '');
                 const trailing = String(rawUrl).slice(clean.length);
                 const href = clean.replace(/&amp;/g, '&');
-                return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="text-blue-400 underline break-all">${label}</a>${trailing}`;
+                const shortLabel = label.trim().split(/\s+/).slice(0, 2).join(' ');
+                return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="text-blue-400 underline break-all">${shortLabel}</a>${trailing}`;
             });
 
             // Also linkify plain URLs that are not wrapped in markdown
@@ -351,7 +353,10 @@
                 const clean = String(rawUrl).replace(/[),.;]+$/g, '');
                 const trailing = String(rawUrl).slice(clean.length);
                 const href = clean.replace(/&amp;/g, '&');
-                return `${prefix}<a href="${href}" target="_blank" rel="noopener noreferrer" class="text-blue-400 underline break-all">${clean}</a>${trailing}`;
+                const hostParts = clean.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0].split('.');
+                const siteName = hostParts.length > 2 ? hostParts[hostParts.length - 2] : hostParts[0];
+                const shortLabel2 = siteName.charAt(0).toUpperCase() + siteName.slice(1);
+                return `${prefix}<a href="${href}" target="_blank" rel="noopener noreferrer" class="text-blue-400 underline break-all">${shortLabel2}</a>${trailing}`;
             });
 
             return formatted.replace(/\n/g, '<br>');
@@ -375,7 +380,7 @@
             assistantDiv.className = 'w-full flex justify-start items-start gap-3';
             assistantDiv.innerHTML = `
                 <i class="ph-fill ph-sparkle text-[#4285f4] text-xl mt-1"></i>
-                <div class="text-[#e3e3e3] prose prose-invert max-w-none">
+                <div class="text-[#e3e3e3] prose prose-invert max-w-none min-w-0 flex-1">
                     ${formatAssistantContent(content)}
                 </div>
             `;
