@@ -5,11 +5,40 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AI Agent Interface</title>
+    <link rel="preconnect" href="https://cdn.tailwindcss.com"><link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin><link rel="preconnect" href="https://unpkg.com" crossorigin>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
     <!-- Phosphor Icons for modern, clean iconography similar to Google's -->
     <script src="https://unpkg.com/@phosphor-icons/web"></script>
     <link rel="stylesheet" href="Style.css">
-<style>.prose, .prose p, .prose li { overflow-wrap: anywhere; } .prose table { display: block; overflow-x: auto; max-width: 100%; } .prose img { max-width: 100%; height: auto; } @media (max-width: 640px) { .prose { font-size: 14px; } }</style>
+<style>.prose { overflow-wrap: anywhere; min-width: 0; line-height: 1.65; }
+        .prose p { margin: 0.55em 0; }
+        .prose h1, .prose h2, .prose h3, .prose h4 { font-weight: 600; margin: 0.9em 0 0.4em; line-height: 1.3; }
+        .prose h1 { font-size: 1.35em; } .prose h2 { font-size: 1.2em; } .prose h3 { font-size: 1.08em; }
+        .prose ul { list-style: disc; padding-left: 1.4em; margin: 0.5em 0; }
+        .prose ol { list-style: decimal; padding-left: 1.4em; margin: 0.5em 0; }
+        .prose li { margin: 0.25em 0; }
+        .prose a { color: #7ab3ff; text-decoration: underline; }
+        .prose hr { border: none; border-top: 1px solid #3c4043; margin: 1em 0; }
+        .prose code { background: #282a2c; padding: 0.1em 0.35em; border-radius: 6px; font-size: 0.92em; }
+        .prose pre { background: #282a2c; padding: 12px; border-radius: 10px; overflow-x: auto; }
+        .prose pre code { background: transparent; padding: 0; }
+        .prose blockquote { border-left: 3px solid #3c4043; padding-left: 12px; color: #c4c7c5; margin: 0.6em 0; }
+        .table-wrap { overflow-x: auto; max-width: 100%; margin: 0.6em 0; }
+        .prose table { border-collapse: collapse; width: auto; min-width: 100%; font-size: 0.95em; }
+        .prose th, .prose td { border: 1px solid #3c4043; padding: 6px 10px; text-align: left; vertical-align: top; }
+        .prose th { background: #282a2c; font-weight: 600; } .prose table { display: block; overflow-x: auto; max-width: 100%; } .prose img { max-width: 100%; height: auto; } @media (max-width: 640px) { .prose { font-size: 14px; } }
+        /* 2026-12-30 reel bundle: motion / skeleton / CLS guards */
+        html{scrollbar-gutter:stable} button{transition:background-color .18s,transform .12s,opacity .18s} button:active{transform:scale(.96)} button:focus-visible,input:focus-visible{outline:2px solid #4285f4;outline-offset:2px}
+        @keyframes msgIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}} .msg-in{animation:msgIn .28s ease-out both}
+        @keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}} .skl{height:12px;border-radius:6px;margin:8px 0;background:linear-gradient(90deg,#282a2c 25%,#3c4043 50%,#282a2c 75%);background-size:200% 100%;animation:shimmer 1.2s linear infinite}
+        @keyframes shake{10%,90%{transform:translateX(-1px)}20%,80%{transform:translateX(2px)}30%,50%,70%{transform:translateX(-4px)}40%,60%{transform:translateX(4px)}} .shake{animation:shake .45s ease both}
+        @keyframes spin{to{transform:rotate(360deg)}} #send-btn.is-sending{pointer-events:none;opacity:.85} #send-btn.is-sending i{display:none} #send-btn.is-sending::after{content:"";display:block;width:18px;height:18px;margin:1px;border-radius:50%;border:2px solid #3c4043;border-top-color:#7ab3ff;animation:spin .7s linear infinite}
+        #send-btn.is-ready{color:#7ab3ff} #chat-container{min-height:180px} .prose img{loading:lazy;max-height:420px;object-fit:contain} #char-count{min-height:14px}
+        .copy-btn{opacity:0;transition:opacity .18s} .assistant-wrap:hover .copy-btn,.copy-btn:focus-visible{opacity:1}
+        @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}.copy-btn{opacity:1}}
+        </style>
 </head>
 
 <body class="h-screen flex overflow-hidden selection:bg-blue-500/30">
@@ -107,7 +136,7 @@
         <div
             class="flex-1 flex flex-col items-center justify-end md:justify-center px-4 sm:px-6 md:px-8 pb-6 md:pb-12 overflow-y-auto">
 
-            <div id="chat-container" class="w-full max-w-3xl flex flex-col items-start mb-8 md:mb-12 mt-auto md:mt-0 space-y-6">
+            <div id="chat-container" role="log" aria-live="polite" aria-label="Chat messages" class="w-full max-w-3xl flex flex-col items-start mb-8 md:mb-12 mt-auto md:mt-0 space-y-6">
                 <!-- Initial Greeting -->
                 <div id="greeting" class="w-full flex flex-col items-start">
                     <h1 class="text-4xl sm:text-5xl font-medium mb-2 flex items-center gap-3">
@@ -166,7 +195,7 @@
                 </div>
 
                 <!-- Input Field Container -->
-                <div
+                <div id="input-shell"
                     class="bg-[#1e1f20] rounded-[32px] sm:rounded-full flex flex-col sm:flex-row items-center p-2 border border-[#333537] shadow-lg focus-within:ring-1 focus-within:ring-[#4285f4] transition-shadow">
 
                     <input id="image-input" type="file" accept="image/*,.pdf,application/pdf" class="hidden" onchange="handleFileSelect(event)">
@@ -185,7 +214,8 @@
                     <div class="flex-1 w-full px-2">
                         <!-- Textarea that auto-grows could go here, using standard input for simplicity mimicking screenshot -->
                         <input type="text" id="chat-input" placeholder="Ask about RAG, OCR, or Search..."
-                            class="w-full bg-transparent border-none outline-none text-[#e3e3e3] placeholder-[#c4c7c5] py-3 px-2 text-base" onkeypress="if(event.key === 'Enter') sendMessage()">
+                            maxlength="4000" aria-label="Chat message" class="w-full bg-transparent border-none outline-none text-[#e3e3e3] placeholder-[#c4c7c5] py-3 px-2 text-base" onkeypress="if(event.key === 'Enter') sendMessage()">
+                        <div id="char-count" class="text-[10px] text-[#c4c7c5] px-2" aria-hidden="true"></div>
                         <div id="selected-file" class="hidden text-xs text-[#c4c7c5] px-2 pb-1"></div>
                     </div>
 
@@ -239,7 +269,7 @@
                                 <i class="ph ph-microphone text-xl"></i>
                             </button>
                             <!-- Send Button (Appears when typing usually, keeping it visible for UX) -->
-                            <button id="send-btn" onclick="sendMessage()" class="p-2.5 hover:bg-[#333537] rounded-full transition-colors text-[#c4c7c5]">
+                            <button id="send-btn" type="button" aria-label="Send message" onclick="sendMessage()" class="p-2.5 hover:bg-[#333537] rounded-full transition-colors text-[#c4c7c5]">
                                 <i class="ph-fill ph-paper-plane-right text-xl"></i>
                             </button>
                         </div>
@@ -333,39 +363,40 @@
                 .replace(/'/g, '&#039;');
         }
 
+        if (window.DOMPurify) DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+            if (node.tagName === 'A') { node.setAttribute('target','_blank'); node.setAttribute('rel','noopener noreferrer'); }
+            if (node.tagName === 'IMG') { node.setAttribute('loading','lazy'); node.setAttribute('decoding','async'); }
+        });
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        function scrollChat(force=false){ const m=document.querySelector('main > div.overflow-y-auto'); if(!m) return; const near=m.scrollHeight-m.scrollTop-m.clientHeight<240; if(force||near) m.scrollTo({top:m.scrollHeight,behavior:reducedMotion?'auto':'smooth'}); }
+        function addCopyBtn(wrap, text){ const b=document.createElement('button'); b.type='button'; b.className='copy-btn text-[11px] text-[#c4c7c5] hover:text-white px-2 py-1 rounded-full hover:bg-[#333537]'; b.textContent='Copy'; b.setAttribute('aria-label','Copy response'); b.onclick=async()=>{ try{await navigator.clipboard.writeText(text); b.textContent='Copied'; setTimeout(()=>b.textContent='Copy',1400);}catch(_){b.textContent='Copy failed';} }; wrap.appendChild(b); }
         function formatAssistantContent(text) {
-            const escaped = escapeHtml(String(text || ''));
-
-            // Support markdown emphasis used by backend blocks (e.g., References:)
-            let formatted = escaped.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-
-            // Support markdown links emitted by backend: [Title](https://example.com)
-            formatted = formatted.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_match, label, rawUrl) => {
-                const clean = String(rawUrl).replace(/[),.;]+$/g, '');
-                const trailing = String(rawUrl).slice(clean.length);
-                const href = clean.replace(/&amp;/g, '&');
-                const shortLabel = label.trim().split(/\s+/).slice(0, 2).join(' ');
-                return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="text-blue-400 underline break-all">${shortLabel}</a>${trailing}`;
-            });
-
-            // Also linkify plain URLs that are not wrapped in markdown
-            formatted = formatted.replace(/(^|[\s>(])(https?:\/\/[^\s<]+)/g, (_match, prefix, rawUrl) => {
-                const clean = String(rawUrl).replace(/[),.;]+$/g, '');
-                const trailing = String(rawUrl).slice(clean.length);
-                const href = clean.replace(/&amp;/g, '&');
-                const hostParts = clean.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0].split('.');
-                const siteName = hostParts.length > 2 ? hostParts[hostParts.length - 2] : hostParts[0];
-                const shortLabel2 = siteName.charAt(0).toUpperCase() + siteName.slice(1);
-                return `${prefix}<a href="${href}" target="_blank" rel="noopener noreferrer" class="text-blue-400 underline break-all">${shortLabel2}</a>${trailing}`;
-            });
-
-            return formatted.replace(/\n/g, '<br>');
+            const raw = String(text || '');
+            if (window.marked) {
+                marked.setOptions({ breaks: true, gfm: true });
+                let html = marked.parse(raw);
+                html = html.replace(/<table>/g, '<div class="table-wrap"><table>').replace(/<\/table>/g, '</table></div>');
+                html = html.replace(/<a href="([^"]+)"([^>]*)>([^<]+)<\/a>/g, (m, href, attrs, label) => {
+                    let t = label.trim();
+                    if (/^https?:\/\//.test(t)) {
+                        const parts = t.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0].split('.');
+                        const name = parts.length > 2 ? parts[parts.length - 2] : parts[0];
+                        t = name.charAt(0).toUpperCase() + name.slice(1);
+                    } else if (t.split(/\s+/).length > 3) {
+                        t = t.split(/\s+/).slice(0, 2).join(' ');
+                    }
+                    return `<a href="${href}" target="_blank" rel="noopener noreferrer">${t}</a>`;
+                });
+                return window.DOMPurify ? DOMPurify.sanitize(html,{USE_PROFILES:{html:true},FORBID_TAGS:['style','form','iframe','object','embed','base'],FORBID_ATTR:['style','onerror','onclick','onload']}) : escapeHtml(raw).replace(/\n/g, '<br>');
+            }
+            const escaped = escapeHtml(raw);
+            return escaped.replace(/\n/g, '<br>');
         }
 
         function appendUserMessage(content) {
             const chatContainer = document.getElementById('chat-container');
             const userMsgDiv = document.createElement('div');
-            userMsgDiv.className = 'w-full flex justify-end';
+            userMsgDiv.className = 'w-full flex justify-end msg-in';
             userMsgDiv.innerHTML = `
                 <div class="bg-[#333537] text-white px-4 py-2 rounded-2xl max-w-[80%] rounded-tr-sm">
                     ${escapeHtml(content).replace(/\n/g, '<br>')}
@@ -377,13 +408,14 @@
         function appendAssistantMessage(content) {
             const chatContainer = document.getElementById('chat-container');
             const assistantDiv = document.createElement('div');
-            assistantDiv.className = 'w-full flex justify-start items-start gap-3';
+            assistantDiv.className = 'w-full flex justify-start items-start gap-3 msg-in assistant-wrap';
             assistantDiv.innerHTML = `
-                <i class="ph-fill ph-sparkle text-[#4285f4] text-xl mt-1"></i>
-                <div class="text-[#e3e3e3] prose prose-invert max-w-none min-w-0 flex-1">
+                <i class="ph-fill ph-sparkle text-[#4285f4] text-xl mt-1 shrink-0 w-5 h-5"></i>
+                <div class="min-w-0 flex-1"><div class="text-[#e3e3e3] prose prose-invert max-w-none min-w-0">
                     ${formatAssistantContent(content)}
-                </div>
+                </div></div>
             `;
+            addCopyBtn(assistantDiv.querySelector('.min-w-0'), String(content||''));
             chatContainer.appendChild(assistantDiv);
         }
 
@@ -861,11 +893,33 @@
         restoreSavedLocation();
         loadConversationHistory();
 
+        let isSending=false, _inputTimer=null;
+        document.getElementById('chat-input').addEventListener('input',(e)=>{
+            clearTimeout(_inputTimer);
+            _inputTimer=setTimeout(()=>{ const n=e.target.value.length;
+                document.getElementById('send-btn').classList.toggle('is-ready', n>0||!!selectedImageBase64||!!selectedDocumentBase64);
+                document.getElementById('char-count').textContent = n>3500 ? `${n}/4000` : '';
+            },120);
+        });
+        function shakeInput(){ const sh=document.getElementById('input-shell'); if(!sh||reducedMotion) return; sh.classList.remove('shake'); void sh.offsetWidth; sh.classList.add('shake'); }
+        // Progressive reveal: each partial render is re-sanitized; code/tables/long text render instantly.
+        function revealAssistant(el, text){
+            const raw=String(text||'');
+            if(reducedMotion || raw.length>2500 || raw.includes('```') || /^\|.*\|$/m.test(raw)){ el.innerHTML=formatAssistantContent(raw); return; }
+            const words=raw.split(/(\s+)/); let i=0; const step=Math.max(2,Math.ceil(words.length/45));
+            const tick=()=>{ i=Math.min(words.length,i+step); el.innerHTML=formatAssistantContent(words.slice(0,i).join('')); scrollChat();
+                if(i<words.length) setTimeout(tick,18); else el.innerHTML=formatAssistantContent(raw); };
+            tick();
+        }
         // Chat logic
         async function sendMessage() {
             const inputField = document.getElementById('chat-input');
+            if (isSending) return;
             const message = inputField.value.trim();
-            if (!message && !selectedImageBase64 && !selectedDocumentBase64) return;
+            if (!message && !selectedImageBase64 && !selectedDocumentBase64) { shakeInput(); inputField.focus(); return; }
+            isSending=true;
+            const sendBtn=document.getElementById('send-btn');
+            sendBtn.classList.add('is-sending'); sendBtn.setAttribute('aria-busy','true');
 
             userHasInteracted = true;
 
@@ -891,10 +945,11 @@
 
             // Append Agent Loading Indicator
             const agentLoadingDiv = document.createElement('div');
-            agentLoadingDiv.className = 'w-full flex justify-start items-start gap-3';
+            agentLoadingDiv.className = 'w-full flex justify-start items-start gap-3 msg-in assistant-wrap';
+            agentLoadingDiv.setAttribute('aria-busy','true');
             agentLoadingDiv.innerHTML = `
-                <i class="ph-fill ph-sparkle text-[#4285f4] text-xl mt-1"></i>
-                <div class="text-[#e3e3e3] animate-pulse">Thinking...</div>
+                <i class="ph-fill ph-sparkle text-[#4285f4] text-xl mt-1 shrink-0 w-5 h-5"></i>
+                <div class="flex-1 min-w-0" aria-label="Thinking"><div class="skl" style="width:72%"></div><div class="skl" style="width:54%"></div><div class="skl" style="width:36%"></div></div>
             `;
             chatContainer.appendChild(agentLoadingDiv);
 
@@ -923,24 +978,36 @@
                     })
                 });
 
-                const data = await response.json();
+                const data = await response.json().catch(()=>({}));
                 clearSelectedFile();
-                
-                // Replace loading with actual response
-                agentLoadingDiv.innerHTML = `
-                    <i class="ph-fill ph-sparkle text-[#4285f4] text-xl mt-1"></i>
-                    <div class="text-[#e3e3e3] prose prose-invert max-w-none">
-                        ${formatAssistantContent(data.response || ('Error: ' + (data.error || data.detail || 'Unknown server error.')))}
-                    </div>
-                `;
+                agentLoadingDiv.removeAttribute('aria-busy');
+                if (!response.ok || (!data.response && (data.error || data.detail))) {
+                    shakeInput();
+                    if (!inputField.value) inputField.value = message; // optimistic rollback: allow retry
+                    agentLoadingDiv.innerHTML = `
+                        <i class="ph-fill ph-warning text-red-400 text-xl mt-1 shrink-0 w-5 h-5"></i>
+                        <div class="text-red-400">${escapeHtml('Error: ' + (data.error || data.detail || 'Unknown server error.'))}</div>`;
+                } else {
+                    const text = data.response || 'No response received.';
+                    agentLoadingDiv.innerHTML = `
+                        <i class="ph-fill ph-sparkle text-[#4285f4] text-xl mt-1 shrink-0 w-5 h-5"></i>
+                        <div class="min-w-0 flex-1"><div class="text-[#e3e3e3] prose prose-invert max-w-none min-w-0"></div></div>`;
+                    revealAssistant(agentLoadingDiv.querySelector('.prose'), text);
+                    addCopyBtn(agentLoadingDiv.querySelector('.min-w-0'), text);
+                }
             } catch (error) {
-                clearSelectedFile();
+                clearSelectedFile(); shakeInput();
+                if (!inputField.value) inputField.value = message;
+                agentLoadingDiv.removeAttribute('aria-busy');
                 agentLoadingDiv.innerHTML = `
-                    <i class="ph-fill ph-warning text-red-400 text-xl mt-1"></i>
+                    <i class="ph-fill ph-warning text-red-400 text-xl mt-1 shrink-0 w-5 h-5"></i>
                     <div class="text-red-400">Failed to connect to backend server. Ensure FastAPI is running on port 8000.</div>
                 `;
+            } finally {
+                isSending=false; sendBtn.classList.remove('is-sending','is-ready'); sendBtn.removeAttribute('aria-busy');
+                document.getElementById('char-count').textContent='';
             }
-            mainContent.scrollTop = mainContent.scrollHeight;
+            scrollChat(true);
         }
     </script>
 </body>
