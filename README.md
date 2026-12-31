@@ -279,3 +279,15 @@ missing fitting layers in `Backend/ai_layers.py` (pure stdlib):
   `ddgs` directly and the legacy fallback import is guarded),
   `pytesseract` (needs tesseract binary, absent on Vercel; Gemini
   Vision is primary OCR). `uvicorn[standard]` -> plain `uvicorn`.
+
+### 2026-12-31 — Input box UX: auto-grow textarea, short tool labels
+- Chat input is now an auto-growing textarea: 1 line normally, up to
+  4 lines visible for multiline input, then it scrolls internally.
+  Enter sends, Shift+Enter adds a new line.
+- Tool labels are single short words — Deep Search, OCR, RAG — and
+  the Tools button shows only the first selected tool (+N for more),
+  so it never squeezes the input box. LangSmith tool option removed
+  from the UI (chip, dropdown, sidebar).
+- The red "Anonymous sign-ins are disabled" notice is no longer
+  shown; guest mode is intended.
+- Evals: +4 offline cases — 66 cases total, 62 pass, 4 live skipped.

@@ -48,6 +48,11 @@
         @keyframes shake{10%,90%{transform:translateX(-1px)}20%,80%{transform:translateX(2px)}30%,50%,70%{transform:translateX(-4px)}40%,60%{transform:translateX(4px)}} .shake{animation:shake .45s ease both}
         @keyframes spin{to{transform:rotate(360deg)}} #send-btn.is-sending{pointer-events:none;opacity:.85} #send-btn.is-sending i{display:none} #send-btn.is-sending::after{content:"";display:block;width:18px;height:18px;margin:1px;border-radius:50%;border:2px solid #3c4043;border-top-color:#7ab3ff;animation:spin .7s linear infinite}
         #send-btn.is-ready{color:#7ab3ff} #chat-container{min-height:180px} .prose img{loading:lazy;max-height:420px;object-fit:contain} #char-count{min-height:14px}
+        /* Auto-growing chat textarea: 1 line normally, up to 4 lines
+           visible for multiline input, then scrolls internally. */
+        #chat-input{resize:none;overflow-y:hidden;line-height:1.5;max-height:120px;min-height:44px}
+        #tools-btn{max-width:150px;flex-shrink:0} @media (max-width:640px){#tools-btn{max-width:104px;padding-left:8px;padding-right:8px}}
+        #tools-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .copy-btn{opacity:.75;transition:opacity .18s} .assistant-wrap:hover .copy-btn,.copy-btn:focus-visible{opacity:1} .copy-btn.copied{color:#81c995;opacity:1}
         @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}.copy-btn{opacity:1}}
         </style>
@@ -121,11 +126,6 @@
             <div class="my-4 border-t border-[#333537]"></div>
             <p class="text-xs font-semibold text-[#c4c7c5] px-3 mb-2 mt-4 uppercase tracking-wider">Project Features</p>
 
-            <button type="button" onclick="handleSidebarFeature('langsmith')"
-                class="w-full flex items-center gap-3 px-3 py-2.5 rounded-full hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
-                <i class="ph ph-clock-counter-clockwise text-xl"></i>
-                LangSmith Traces
-            </button>
             <button type="button" onclick="handleSidebarFeature('rag')"
                 class="w-full flex items-center gap-3 px-3 py-2.5 rounded-full hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
                 <i class="ph ph-database text-xl text-blue-400"></i>
@@ -251,8 +251,7 @@
                         <li>
                             <button type="button" onclick="applyToolSelection('internet_search')" data-tool="internet_search" aria-pressed="false"
                                 class="w-full flex items-center justify-between px-4 py-3 hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
-                                <span class="flex items-center gap-3"><i class="ph ph-globe text-lg"></i> Web Search
-                                    Agent</span>
+                                <span class="flex items-center gap-3"><i class="ph ph-globe text-lg"></i> Deep Search</span>
                                 <span
                                     class="text-[10px] bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded-full">New</span>
                             </button>
@@ -260,24 +259,16 @@
                         <li>
                             <button type="button" onclick="applyToolSelection('ocr')" data-tool="ocr" aria-pressed="false"
                                 class="w-full flex items-center justify-between px-4 py-3 hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
-                                <span class="flex items-center gap-3"><i class="ph ph-scan text-lg"></i> OCR
-                                    Scanner</span>
+                                <span class="flex items-center gap-3"><i class="ph ph-scan text-lg"></i> OCR</span>
                             </button>
                         </li>
                         <li>
                             <button type="button" onclick="applyToolSelection('vector_db')" data-tool="vector_db" aria-pressed="false"
                                 class="w-full flex items-center justify-between px-4 py-3 hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
                                 <span class="flex items-center gap-3"><i
-                                        class="ph ph-magnifying-glass-plus text-lg"></i> RAG Retrieval</span>
+                                        class="ph ph-magnifying-glass-plus text-lg"></i> RAG</span>
                                 <span
                                     class="text-[10px] bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded-full">New</span>
-                            </button>
-                        </li>
-                        <li>
-                            <button type="button" onclick="applyToolSelection('langsmith_review')" data-tool="langsmith_review" aria-pressed="false"
-                                class="w-full flex items-center justify-between px-4 py-3 hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
-                                <span class="flex items-center gap-3"><i class="ph ph-monitor-play text-lg"></i>
-                                    LangSmith Monitor</span>
                             </button>
                         </li>
                     </ul>
@@ -285,11 +276,11 @@
 
                 <!-- Input Field Container -->
                 <div id="input-shell"
-                    class="bg-[#1e1f20] rounded-[32px] sm:rounded-full flex flex-col sm:flex-row items-center p-2 border border-[#333537] shadow-lg focus-within:ring-1 focus-within:ring-[#4285f4] transition-shadow">
+                    class="bg-[#1e1f20] rounded-[28px] flex flex-row items-end p-2 border border-[#333537] shadow-lg focus-within:ring-1 focus-within:ring-[#4285f4] transition-shadow">
 
                     <input id="image-input" type="file" accept="image/*,.pdf,application/pdf" class="hidden" onchange="handleFileSelect(event)">
 
-                    <div class="flex items-center gap-1 w-full sm:w-auto px-2 mb-2 sm:mb-0">
+                    <div class="flex items-center gap-1 shrink-0 px-1 pb-1">
                         <button onclick="document.getElementById('image-input').click()" class="p-2.5 hover:bg-[#333537] rounded-full transition-colors text-[#c4c7c5]"
                             title="Upload image/file">
                             <i class="ph ph-plus text-xl"></i>
@@ -300,16 +291,15 @@
                         </button>
                     </div>
 
-                    <div class="flex-1 w-full px-2">
-                        <!-- Textarea that auto-grows could go here, using standard input for simplicity mimicking screenshot -->
-                        <input type="text" id="chat-input" placeholder="Ask about RAG, OCR, or Search..."
-                            maxlength="4000" aria-label="Chat message" class="w-full bg-transparent border-none outline-none text-[#e3e3e3] placeholder-[#c4c7c5] py-3 px-2 text-base" onkeypress="if(event.key === 'Enter') sendMessage()">
+                    <div class="flex-1 min-w-0 px-1">
+                        <textarea id="chat-input" rows="1" placeholder="Ask about RAG, OCR, or Search..."
+                            maxlength="4000" aria-label="Chat message" class="w-full bg-transparent border-none outline-none text-[#e3e3e3] placeholder-[#c4c7c5] py-2.5 px-2 text-base"></textarea>
                         <div id="char-count" class="text-[10px] text-[#c4c7c5] px-2" aria-hidden="true"></div>
                         <div id="selected-file" class="hidden text-xs text-[#c4c7c5] px-2 pb-1"></div>
                     </div>
 
                     <div
-                        class="flex items-center gap-2 w-full sm:w-auto px-2 mt-2 sm:mt-0 justify-between sm:justify-end relative">
+                        class="flex items-center gap-1 shrink-0 px-1 pb-1 justify-end relative">
                         <button onclick="togglePro()" id="pro-btn"
                             class="flex items-center gap-1 px-3 py-1.5 hover:bg-[#333537] rounded-full transition-colors text-[#c4c7c5] text-sm">
                             <span id="pro-mode-label">Pro</span> <i class="ph ph-caret-down text-xs"></i>
@@ -354,7 +344,7 @@
                             </ul>
                         </div>
                         <div class="flex gap-1">
-                            <button id="mic-btn" type="button" onclick="toggleVoiceInput()" class="p-2.5 hover:bg-[#333537] rounded-full transition-colors text-[#c4c7c5]" title="Voice input">
+                            <button id="mic-btn" type="button" onclick="toggleVoiceInput()" class="hidden min-[480px]:block p-2.5 hover:bg-[#333537] rounded-full transition-colors text-[#c4c7c5]" title="Voice input">
                                 <i class="ph ph-microphone text-xl"></i>
                             </button>
                             <!-- Send Button (Appears when typing usually, keeping it visible for UX) -->
@@ -369,19 +359,15 @@
                 <div class="flex flex-wrap justify-center sm:justify-start gap-2 mt-4 sm:mt-6 px-2">
                     <button type="button" onclick="applyToolSelection('internet_search')" data-tool="internet_search" aria-pressed="false"
                         class="bg-[#1e1f20] hover:bg-[#333537] border border-[#333537] text-[#c4c7c5] text-sm px-4 py-2 rounded-full transition-colors flex items-center gap-2">
-                        <i class="ph ph-magnifying-glass text-[#4285f4]"></i> Internet Search
+                        <i class="ph ph-magnifying-glass text-[#4285f4]"></i> Deep Search
                     </button>
                     <button type="button" onclick="applyToolSelection('ocr')" data-tool="ocr" aria-pressed="false"
                         class="bg-[#1e1f20] hover:bg-[#333537] border border-[#333537] text-[#c4c7c5] text-sm px-4 py-2 rounded-full transition-colors flex items-center gap-2">
-                        <i class="ph ph-scan text-[#d96570]"></i> Extract Text (OCR)
+                        <i class="ph ph-scan text-[#d96570]"></i> OCR
                     </button>
                     <button type="button" onclick="applyToolSelection('vector_db')" data-tool="vector_db" aria-pressed="false"
                         class="bg-[#1e1f20] hover:bg-[#333537] border border-[#333537] text-[#c4c7c5] text-sm px-4 py-2 rounded-full transition-colors flex items-center gap-2">
-                        <i class="ph ph-database text-[#f4b400]"></i> Query Vector DB
-                    </button>
-                    <button type="button" onclick="applyToolSelection('langsmith_review')" data-tool="langsmith_review" aria-pressed="false"
-                        class="bg-[#1e1f20] hover:bg-[#333537] border border-[#333537] text-[#c4c7c5] text-sm px-4 py-2 rounded-full transition-colors hidden sm:flex items-center gap-2">
-                        Review LangSmith
+                        <i class="ph ph-database text-[#f4b400]"></i> RAG
                     </button>
                 </div>
 
@@ -401,10 +387,9 @@
         // added by the backend; it never enters the input box.
         const selectedTools = new Set();
         const TOOL_LABELS = {
-            internet_search: 'Internet Search',
-            ocr: 'Extract Text (OCR)',
-            vector_db: 'Query Vector DB',
-            langsmith_review: 'Review LangSmith'
+            internet_search: 'Deep Search',
+            ocr: 'OCR',
+            vector_db: 'RAG'
         };
         let proOpen = false;
 
@@ -894,8 +879,13 @@
                 el.classList.toggle('border-[#4285f4]', active);
             });
             const names = [...selectedTools].map(t => TOOL_LABELS[t] || t);
-            document.getElementById('tools-label').textContent =
-                names.length ? 'Tools: ' + names.join(', ') : 'Tools';
+            // Short label only (e.g. "OCR", "OCR +1") so it never
+            // squeezes the chat input box.
+            const labelEl = document.getElementById('tools-label');
+            labelEl.textContent = names.length
+                ? names[0] + (names.length > 1 ? ' +' + (names.length - 1) : '')
+                : 'Tools';
+            toolsBtn.title = names.length ? 'Tools: ' + names.join(', ') : 'Tools';
             toolsBtn.classList.toggle('text-white', names.length > 0);
         }
 
@@ -947,12 +937,6 @@
                 greeting.style.display = 'none';
             }
 
-            if (feature === 'langsmith') {
-                setToolSelected('langsmith_review', true);
-                inputField.focus();
-                return;
-            }
-
             if (feature === 'rag') {
                 setToolSelected('vector_db', true);
                 inputField.focus();
@@ -963,7 +947,7 @@
                 if (!toolsOpen) {
                     toggleTools();
                 }
-                appendAssistantMessage('Active Agents panel opened. Choose Web Search, OCR, RAG, or LangSmith tool.');
+                appendAssistantMessage('Active Agents panel opened. Choose Deep Search, OCR, or RAG tool.');
                 scrollChat(true);
                 return;
             }
@@ -978,7 +962,7 @@
             }
 
             if (feature === 'help') {
-                const helpText = 'Quick help: use Tools for Web Search/OCR/RAG, click Update location, and press Send after entering your prompt.';
+                const helpText = 'Quick help: use Tools for Deep Search/OCR/RAG, click Update location, and press Send after entering your prompt.';
                 appendAssistantMessage(helpText);
                 scrollChat(true);
             }
@@ -1033,7 +1017,7 @@
                     .join('')
                     .trim();
                 if (transcript) {
-                    document.getElementById('chat-input').value = transcript;
+                    const ci=document.getElementById('chat-input'); ci.value = transcript; if(window.autoGrowChatInput) autoGrowChatInput();
                 }
             };
 
@@ -1155,6 +1139,9 @@
         let userChats = [];
         const authStatusEl = document.getElementById('auth-status');
         function authSetStatus(text, isError=false) {
+            // Guest mode is intended: never show Supabase's anonymous
+            // sign-in notice as a red error to visitors.
+            if (/anonymous/i.test(String(text || ''))) { text = ''; isError = false; }
             authStatusEl.textContent = text || '';
             authStatusEl.className = 'text-[11px] ' + (isError ? 'text-red-400' : 'text-[#c4c7c5]');
         }
@@ -1429,11 +1416,24 @@
         // Trigger resize event on load to set initial correct state
         window.dispatchEvent(new Event('resize'));
         applyProSelection(selectedProMode);
+        autoGrowChatInput();
         restoreSavedLocation();
         initAuth();
 
         let isSending=false, _inputTimer=null;
+        // Auto-grow: show up to 4 lines, scroll internally beyond.
+        function autoGrowChatInput(){
+            const el=document.getElementById('chat-input'); if(!el) return;
+            el.style.height='auto';
+            const maxH=120; // ~4 lines at 1.5 line-height + padding
+            el.style.height=Math.min(el.scrollHeight,maxH)+'px';
+            el.style.overflowY=el.scrollHeight>maxH?'auto':'hidden';
+        }
+        document.getElementById('chat-input').addEventListener('keydown',(e)=>{
+            if(e.key==='Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); sendMessage(); }
+        });
         document.getElementById('chat-input').addEventListener('input',(e)=>{
+            autoGrowChatInput();
             clearTimeout(_inputTimer);
             _inputTimer=setTimeout(()=>{ const n=e.target.value.length;
                 document.getElementById('send-btn').classList.toggle('is-ready', n>0||!!selectedImageBase64||!!selectedDocumentBase64);
@@ -1487,7 +1487,7 @@
             await saveMessageToSupabase('user', userContentToShow); // awaited so message order is correct
             
             // Clear input
-            inputField.value = '';
+            inputField.value = ''; autoGrowChatInput();
 
             // Append Agent Loading Indicator
             const agentLoadingDiv = document.createElement('div');
@@ -1530,7 +1530,7 @@
                 agentLoadingDiv.removeAttribute('aria-busy');
                 if (!response.ok || (!data.response && (data.error || data.detail))) {
                     shakeInput();
-                    if (!inputField.value) inputField.value = message; // optimistic rollback: allow retry
+                    if (!inputField.value) { inputField.value = message; autoGrowChatInput(); } // optimistic rollback: allow retry
                     agentLoadingDiv.innerHTML = `
                         <i class="ph-fill ph-warning text-red-400 text-xl mt-1 shrink-0 w-5 h-5"></i>
                         <div class="text-red-400">${escapeHtml('Error: ' + (data.error || data.detail || 'Unknown server error.'))}</div>`;
@@ -1545,7 +1545,7 @@
                 }
             } catch (error) {
                 clearSelectedFile(); shakeInput();
-                if (!inputField.value) inputField.value = message;
+                if (!inputField.value) { inputField.value = message; autoGrowChatInput(); }
                 agentLoadingDiv.removeAttribute('aria-busy');
                 agentLoadingDiv.innerHTML = `
                     <i class="ph-fill ph-warning text-red-400 text-xl mt-1 shrink-0 w-5 h-5"></i>

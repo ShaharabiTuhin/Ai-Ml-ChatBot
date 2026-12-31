@@ -558,6 +558,46 @@
         "TOOL_INSTRUCTIONS",
         "def normalize_tools"
       ]
+    },
+    {
+      "id": "frontend-autogrow-textarea",
+      "type": "source_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "<textarea id=\"chat-input\"",
+        "function autoGrowChatInput",
+        "e.shiftKey",
+        "max-height:120px"
+      ]
+    },
+    {
+      "id": "frontend-short-tool-labels",
+      "type": "source_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "internet_search: 'Deep Search'",
+        "ocr: 'OCR'",
+        "vector_db: 'RAG'"
+      ]
+    },
+    {
+      "id": "frontend-no-langsmith-tool",
+      "type": "source_not_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "langsmith_review",
+        "Review LangSmith",
+        "LangSmith Monitor",
+        "LangSmith Traces"
+      ]
+    },
+    {
+      "id": "frontend-hide-anonymous-error",
+      "type": "source_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "/anonymous/i.test"
+      ]
     }
   ],
   "description": "Fixed eval set for Ai-Ml-ChatBot layers (cache, router, guardrails, detectors). Offline checks need no API keys. Live checks (--live) post the question to a running backend and check the answer text."
