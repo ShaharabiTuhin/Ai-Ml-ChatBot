@@ -726,6 +726,26 @@
         "function friendlyAuthError(error)",
         "that account has no password"
       ]
+    },
+    {
+      "id": "frontend-kb-password-not-persisted",
+      "type": "source_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "function clearKbAdminPassword()",
+        "window.addEventListener('pageshow', clearKbAdminPassword)",
+        "autocomplete=\"new-password\""
+      ]
+    },
+    {
+      "id": "frontend-kb-password-no-storage",
+      "type": "source_not_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "sessionStorage.getItem('kb_admin_password')",
+        "sessionStorage.setItem('kb_admin_password'",
+        "localStorage.setItem('kb_admin_password'"
+      ]
     }
   ],
   "description": "Fixed eval set for Ai-Ml-ChatBot layers (cache, router, guardrails, detectors). Offline checks need no API keys. Live checks (--live) post the question to a running backend and check the answer text."

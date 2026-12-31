@@ -196,7 +196,7 @@
                     <p class="text-xs text-[#c4c7c5]">Loading documents…</p>
                 </div>
                 <label class="block text-[11px] text-[#c4c7c5]" for="kb-admin-password">Admin password (upload/delete only)</label>
-                <input id="kb-admin-password" type="password" autocomplete="off"
+                <input id="kb-admin-password" type="password" autocomplete="new-password"
                     placeholder="Admin password"
                     class="w-full bg-[#282a2c] border border-[#333537] rounded-lg px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
                 <input id="kb-file-input" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown" class="hidden">
@@ -1186,6 +1186,7 @@
                     <button type="button" id="settings-logout-btn"
                         class="w-full px-3 py-2.5 rounded-full bg-[#333537] hover:bg-[#3c4043] transition-colors text-sm text-[#e3e3e3]">Log out</button>`;
                 document.getElementById('settings-logout-btn').addEventListener('click', async () => {
+                    clearKbAdminPassword();
                     if (typeof supabaseClient !== 'undefined' && supabaseClient) await supabaseClient.auth.signOut();
                     closeSettings();
                 });
@@ -1384,6 +1385,13 @@
         let openChatSeq = 0; // guards against out-of-order openChat loads
         let userChats = [];
         const authStatusEl = document.getElementById('auth-status');
+        // KB admin password lives only in the field (page memory):
+        // never persisted, cleared on load and on logout.
+        function clearKbAdminPassword() {
+            const el = document.getElementById('kb-admin-password');
+            if (el) el.value = '';
+            try { sessionStorage.removeItem('kb_admin_password'); } catch (e) {}
+        }
         function authSetStatus(text, isError=false) {
             // Guest mode is intended: never show Supabase's anonymous
             // sign-in notice as a red error to visitors.
@@ -1622,6 +1630,7 @@
             authSetStatus('New password saved. You are signed in — use this password next time you sign in.');
         });
         document.getElementById('auth-logout-btn').addEventListener('click', async () => {
+            clearKbAdminPassword();
             if (supabaseClient) await supabaseClient.auth.signOut();
         });
         async function initAuth() {
@@ -1655,6 +1664,7 @@
                     if (userChats.length && !currentChatId) await openChat(userChats[0].id);
                 }
                 if (!currentUser && wasUser) {
+                    clearKbAdminPassword();
                     currentChatId = null; userChats = []; clearChatView();
                     authSetStatus('Logged out. Guest chat still works.');
                 }
@@ -1668,13 +1678,11 @@
         const kbFileEl = document.getElementById('kb-file-input');
         const kbUploadBtn = document.getElementById('kb-upload-btn');
         let kbAdminConfigured = true;
-        // Password kept in sessionStorage only (tab session), never
-        // localStorage, and sent only as a header to /kb endpoints.
-        kbPasswordEl.value = sessionStorage.getItem('kb_admin_password') || '';
-        kbPasswordEl.addEventListener('input', () => {
-            if (kbPasswordEl.value) sessionStorage.setItem('kb_admin_password', kbPasswordEl.value);
-            else sessionStorage.removeItem('kb_admin_password');
-        });
+        // Password kept only in this field (page memory) while typed:
+        // never stored in sessionStorage/localStorage, cleared on page
+        // load (refresh) and on logout, sent only as a header to /kb.
+        clearKbAdminPassword();
+        window.addEventListener('pageshow', clearKbAdminPassword);
         function kbSetStatus(text, isError=false) {
             kbStatusEl.textContent = text;
             kbStatusEl.className = 'text-[11px] ' + (isError ? 'text-red-400' : 'text-[#c4c7c5]');

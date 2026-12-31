@@ -366,3 +366,14 @@ missing fitting layers in `Backend/ai_layers.py` (pure stdlib):
   short-password and rate-limit wording.
 - Evals: +1 source case (forgot-password flow). 72 passed, 4 live
   skipped.
+
+### 2026-12-31 — KB admin password no longer persists
+- The Knowledge Base admin password is kept only in the field
+  (page memory) while typed: sessionStorage persistence removed
+  (legacy stored value deleted), field cleared on page load /
+  refresh / pageshow and on logout (sidebar, Settings, and auth
+  state change), `autocomplete="new-password"` against browser
+  autofill. Upload/delete still work while the password is typed;
+  re-enter it after a refresh or logout.
+- Evals: +2 source cases (clear-on-load/logout present, no
+  storage of the KB password).
