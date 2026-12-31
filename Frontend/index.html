@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Agent Interface</title>
+    <title>Personal Assistant</title>
     <link rel="preconnect" href="https://cdn.tailwindcss.com"><link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin><link rel="preconnect" href="https://unpkg.com" crossorigin>
     <script>
     // Theme: Dark / Light / System, persisted. Resolved theme goes on
@@ -101,15 +101,49 @@
         html[data-theme="light"] .skl{background:linear-gradient(90deg,#e3e8ef 25%,#f0f4f9 50%,#e3e8ef 75%);background-size:200% 100%}
         html[data-theme="light"] #input-shell{box-shadow:0 2px 12px rgba(60,64,67,.18)}
         /* Settings modal + theme segmented control */
-        #settings-overlay{background:rgba(0,0,0,.55)}
+        #settings-overlay,#auth-overlay,#recovery-overlay{background:rgba(0,0,0,.55)}
+        .auth-tab{flex:1;padding:8px 4px;border-radius:999px;font-size:13px;color:#c4c7c5}
+        .auth-tab[aria-selected="true"]{background:#4285f4;color:#fff;font-weight:600}
+        html[data-theme="light"] .auth-tab{color:#444746}
+        html[data-theme="light"] .auth-tab[aria-selected="true"]{background:#0b57d0;color:#fff}
+        /* Floating modal micro-interactions: pop-in, tab glide */
+        @keyframes modalIn{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
+        #auth-overlay.flex>div,#settings-overlay.flex>div,#recovery-overlay.flex>div{animation:modalIn .22s ease-out both}
+        .auth-tab{transition:background-color .2s,color .2s,transform .12s}
+        .auth-tab:active{transform:scale(.97)}
+        button[aria-busy="true"]{opacity:.75;pointer-events:none}
         .theme-seg button{flex:1;padding:8px 4px;border-radius:999px;font-size:13px;color:#c4c7c5}
         .theme-seg button[aria-pressed="true"]{background:#4285f4;color:#fff;font-weight:600}
         html[data-theme="light"] .theme-seg button{color:#444746}
         html[data-theme="light"] .theme-seg button[aria-pressed="true"]{background:#0b57d0;color:#fff}
+        /* Sidebar toggle: mobile slides (translate), desktop collapses
+           via negative margin so main content reflows smoothly. */
+        #sidebar{transition:transform .25s ease,margin-left .25s ease}
+        @media (min-width:768px){#sidebar.sidebar-collapsed{margin-left:-280px}}
         /* Active chat in sidebar list */
         .chat-row-active{background:#333537;box-shadow:inset 3px 0 0 #4285f4}
         html[data-theme="light"] .chat-row-active{background:#dbe7fd;box-shadow:inset 3px 0 0 #0b57d0}
 
+
+        /* Glass UI: translucent surfaces + blur on a few large areas
+           only (sidebar, header, input, modals, chips) to avoid lag.
+           One-colour shades; solid fallback without backdrop-filter. */
+        #sidebar{background:rgba(30,31,32,.82);backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2);border-right:1px solid rgba(255,255,255,.06)}
+        header{background:rgba(19,19,20,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+        #input-shell{background:rgba(30,31,32,.78)!important;backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2);border:1px solid rgba(255,255,255,.08);box-shadow:0 8px 32px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.06)}
+        #auth-overlay>div,#settings-overlay>div,#recovery-overlay>div{background:rgba(30,31,32,.86);backdrop-filter:blur(18px) saturate(1.25);-webkit-backdrop-filter:blur(18px) saturate(1.25);border:1px solid rgba(255,255,255,.09);box-shadow:0 24px 64px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.07)}
+        [data-tool]{background:rgba(30,31,32,.65)!important;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+        html[data-theme="light"] #sidebar{background:rgba(255,255,255,.78);border-right:1px solid rgba(60,64,67,.12)}
+        html[data-theme="light"] header{background:rgba(248,250,253,.6)}
+        html[data-theme="light"] #input-shell{background:rgba(255,255,255,.82)!important;border:1px solid rgba(60,64,67,.14);box-shadow:0 8px 32px rgba(60,64,67,.18),inset 0 1px 0 rgba(255,255,255,.8)}
+        html[data-theme="light"] #auth-overlay>div,html[data-theme="light"] #settings-overlay>div,html[data-theme="light"] #recovery-overlay>div{background:rgba(255,255,255,.88);border:1px solid rgba(60,64,67,.14);box-shadow:0 24px 64px rgba(60,64,67,.28)}
+        html[data-theme="light"] [data-tool]{background:rgba(255,255,255,.7)!important}
+        @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+            #sidebar,header,#input-shell,[data-tool]{background:#1e1f20!important}
+            #auth-overlay>div,#settings-overlay>div,#recovery-overlay>div{background:#1e1f20}
+            html[data-theme="light"] #sidebar,html[data-theme="light"] header,html[data-theme="light"] #input-shell,html[data-theme="light"] [data-tool]{background:#ffffff!important}
+            html[data-theme="light"] #auth-overlay>div,html[data-theme="light"] #settings-overlay>div,html[data-theme="light"] #recovery-overlay>div{background:#ffffff}
+        }
         /* Project Features accordion */
         .feature-panel{max-height:0;overflow:hidden;transition:max-height .25s ease}
         .feature-item.open .feature-panel{max-height:340px}
@@ -127,7 +161,7 @@
         class="sidebar-transition w-[280px] h-full bg-[#1e1f20] flex flex-col flex-shrink-0 absolute md:relative z-40 transform -translate-x-full md:translate-x-0">
         <!-- Sidebar Top: Menu toggle and New Chat -->
         <div class="p-4 flex items-center justify-between">
-            <button onclick="toggleSidebar()" class="p-2 hover:bg-[#333537] rounded-full transition-colors md:hidden">
+            <button onclick="toggleSidebar()" aria-label="Toggle sidebar" aria-expanded="false" class="sidebar-toggle p-2 hover:bg-[#333537] rounded-full transition-colors md:hidden">
                 <i class="ph ph-list text-2xl text-[#c4c7c5]"></i>
             </button>
             <button onclick="startNewChat()" class="p-2 hover:bg-[#333537] rounded-full transition-colors ml-auto" title="New chat">
@@ -138,62 +172,7 @@
         <!-- Sidebar Navigation -->
         <div class="flex-1 overflow-y-auto px-3 py-2 space-y-1">
 
-            <!-- Account (Supabase login, optional: guest mode always works) -->
-            <p class="text-xs font-semibold text-[#c4c7c5] px-3 mb-2 mt-2 uppercase tracking-wider">Account</p>
-            <div class="px-3 space-y-2">
-                <div id="auth-logged-out" class="space-y-2">
-                    <input id="auth-email" type="email" autocomplete="email" placeholder="Email"
-                        class="w-full bg-[#282a2c] border border-[#333537] rounded-lg px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
-                    <input id="auth-password" type="password" autocomplete="current-password" placeholder="Password"
-                        class="w-full bg-[#282a2c] border border-[#333537] rounded-lg px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
-                    <p class="text-[10px] leading-snug text-[#9aa0a6]">Optional profile (only for sign up — helps personalised answers):</p>
-                    <input id="auth-name" type="text" autocomplete="name" maxlength="60" placeholder="Name (optional)"
-                        class="w-full bg-[#282a2c] border border-[#333537] rounded-lg px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
-                    <div class="flex gap-2">
-                        <input id="auth-age" type="number" min="1" max="120" inputmode="numeric" placeholder="Age (optional)"
-                            class="flex-1 min-w-0 bg-[#282a2c] border border-[#333537] rounded-lg px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
-                        <select id="auth-gender" aria-label="Gender (optional)"
-                            class="flex-1 min-w-0 bg-[#282a2c] border border-[#333537] rounded-lg px-2 py-2 text-sm text-[#e3e3e3] outline-none focus:ring-1 focus:ring-[#4285f4]">
-                            <option value="">Gender (optional)</option>
-                            <option value="female">Female</option>
-                            <option value="male">Male</option>
-                            <option value="other">Other</option>
-                            <option value="prefer_not_to_say">Prefer not to say</option>
-                        </select>
-                    </div>
-                    <div class="flex gap-2">
-                        <button id="auth-signin-btn" type="button"
-                            class="flex-1 px-3 py-2 rounded-full bg-[#4285f4] hover:bg-[#5b9bff] transition-colors text-sm font-medium text-white">Sign in</button>
-                        <button id="auth-signup-btn" type="button"
-                            class="flex-1 px-3 py-2 rounded-full bg-[#333537] hover:bg-[#3c4043] transition-colors text-sm text-[#e3e3e3]">Sign up</button>
-                    </div>
-                    <div class="text-right">
-                        <button id="auth-forgot-btn" type="button"
-                            class="text-[11px] text-blue-400 hover:underline">Forgot password?</button>
-                    </div>
-                    <button id="auth-google-btn" type="button"
-                        class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-full bg-white hover:bg-[#e8eaed] transition-colors text-sm font-medium text-[#1f1f1f]">
-                        <i class="ph ph-google-logo text-lg"></i> Continue with Google
-                    </button>
-                    <p class="text-[10px] leading-snug text-[#9aa0a6]">Login is optional. As a guest you can chat right away; sign in to save your chats and open them on any device.</p>
-                </div>
-                <div id="auth-logged-in" class="hidden space-y-2">
-                    <div class="flex items-center gap-2.5 px-1 py-1">
-                        <span id="user-avatar" class="w-8 h-8 rounded-full bg-[#4285f4] text-white flex items-center justify-center text-sm font-semibold shrink-0 overflow-hidden">U</span>
-                        <span class="flex-1 min-w-0">
-                            <span id="user-email" class="block truncate text-[13px] text-[#e3e3e3]"></span>
-                            <span class="block text-[10px] text-[#9aa0a6]">Chats saved to your account</span>
-                        </span>
-                        <button id="auth-logout-btn" type="button" title="Log out" aria-label="Log out"
-                            class="p-2 rounded-full hover:bg-[#333537] text-[#c4c7c5] hover:text-white shrink-0">
-                            <i class="ph ph-sign-out text-lg pointer-events-none"></i>
-                        </button>
-                    </div>
-                </div>
-                <p id="auth-status" class="text-[11px] text-[#c4c7c5]" aria-live="polite"></p>
-            </div>
-
-            <p class="text-xs font-semibold text-[#c4c7c5] px-3 mb-2 mt-5 uppercase tracking-wider">My Chats</p>
+            <p class="text-xs font-semibold text-[#c4c7c5] px-3 mb-2 mt-2 uppercase tracking-wider">My Chats</p>
             <div class="px-1 space-y-1">
                 <button type="button" onclick="startNewChat()"
                     class="w-full flex items-center gap-3 px-3 py-2.5 rounded-full bg-[#333537] hover:bg-[#3c4043] transition-colors text-sm font-medium text-[#e3e3e3] text-left">
@@ -244,8 +223,30 @@
             </button>
         </div>
 
-        <!-- Sidebar Bottom: Location Details -->
-        <div class="p-4 mt-auto">
+        <!-- Sidebar Bottom: Account entry + Location Details -->
+        <div class="p-4 mt-auto space-y-2">
+            <div id="auth-logged-out">
+                <button type="button" onclick="openAuthModal('signin')"
+                    class="w-full flex items-center gap-3 px-3 py-2.5 rounded-full bg-[#4285f4] hover:bg-[#5b9bff] transition-colors text-sm font-medium text-white text-left">
+                    <i class="ph ph-user-circle text-xl"></i>
+                    <span class="flex-1">Log in / Create account</span>
+                </button>
+                <p class="text-[10px] leading-snug text-[#9aa0a6] px-3 mt-1.5">Optional — guest chat works right away.</p>
+            </div>
+            <div id="auth-logged-in" class="hidden">
+                <div class="flex items-center gap-2.5 px-3 py-2 rounded-full hover:bg-[#333537] transition-colors cursor-pointer" onclick="openSettings()" title="Account settings">
+                    <span id="user-avatar" class="w-8 h-8 rounded-full bg-[#4285f4] text-white flex items-center justify-center text-sm font-semibold shrink-0 overflow-hidden">U</span>
+                    <span class="flex-1 min-w-0">
+                        <span id="user-email" class="block truncate text-[13px] text-[#e3e3e3]"></span>
+                        <span class="block text-[10px] text-[#9aa0a6]">Chats saved to your account</span>
+                    </span>
+                    <button id="auth-logout-btn" type="button" title="Log out" aria-label="Log out"
+                        class="p-2 rounded-full hover:bg-[#3c4043] text-[#c4c7c5] hover:text-white shrink-0">
+                        <i class="ph ph-sign-out text-lg pointer-events-none"></i>
+                    </button>
+                </div>
+            </div>
+            <p class="auth-status-text text-[11px] text-[#c4c7c5] px-3" aria-live="polite"></p>
             <div
                 class="flex items-start gap-3 px-3 py-2 rounded-xl hover:bg-[#333537] transition-colors cursor-pointer">
                 <div class="w-2 h-2 mt-1.5 rounded-full bg-blue-500"></div>
@@ -267,10 +268,10 @@
         <!-- Header -->
         <header class="flex items-center justify-between p-4 z-10">
             <div class="flex items-center gap-4">
-                <button onclick="toggleSidebar()" class="p-2 hover:bg-[#1e1f20] rounded-full transition-colors">
+                <button onclick="toggleSidebar()" aria-label="Toggle sidebar" aria-expanded="true" class="sidebar-toggle p-2 hover:bg-[#1e1f20] rounded-full transition-colors">
                     <i class="ph ph-list text-2xl text-[#c4c7c5]"></i>
                 </button>
-                <span class="text-xl font-medium text-[#e3e3e3]">Research Assistant</span>
+                <span class="text-xl font-medium text-[#e3e3e3]">Personal Assistant</span>
             </div>
 
             <div class="flex items-center gap-3">
@@ -279,7 +280,7 @@
                     FREE
                 </div>
                 <!-- Profile Avatar: logged-in user's photo, else AI -->
-                <div id="header-avatar" title="Account"
+                <div id="header-avatar" title="Account" onclick="typeof currentUser !== 'undefined' && currentUser ? openSettings() : openAuthModal('signin')"
                     class="w-8 h-8 rounded-full bg-white flex items-center justify-center overflow-hidden border border-[#333537] cursor-pointer">
                     <span class="text-black font-bold text-xs">AI</span>
                 </div>
@@ -487,6 +488,69 @@
         </div>
     </div>
 
+    <!-- Floating auth modal: sign in / create account.
+         Profile fields (name/age/gender) live ONLY in the Create
+         account tab; Sign in is email + password only. -->
+    <div id="auth-overlay" class="fixed inset-0 z-[65] hidden items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+        <div class="w-full max-w-sm bg-[#1e1f20] border border-[#333537] rounded-3xl shadow-2xl p-5 space-y-4 max-h-[92dvh] overflow-y-auto">
+            <div class="flex items-center justify-between">
+                <h2 id="auth-title" class="text-lg font-medium text-[#e3e3e3]">Welcome</h2>
+                <button type="button" onclick="closeAuthModal()" aria-label="Close login"
+                    class="p-2 rounded-full hover:bg-[#333537] text-[#c4c7c5]"><i class="ph ph-x text-xl pointer-events-none"></i></button>
+            </div>
+            <div class="flex gap-1 bg-[#282a2c] border border-[#333537] rounded-full p-1" role="tablist" aria-label="Sign in or create account">
+                <button type="button" id="auth-tab-signin" class="auth-tab" role="tab" aria-selected="true" onclick="setAuthTab('signin')">Sign in</button>
+                <button type="button" id="auth-tab-signup" class="auth-tab" role="tab" aria-selected="false" onclick="setAuthTab('signup')">Create account</button>
+            </div>
+            <div id="auth-panel-signin" class="space-y-2" role="tabpanel">
+                <input id="auth-email" type="email" autocomplete="email" placeholder="Email (@gmail.com)"
+                    class="w-full bg-[#282a2c] border border-[#333537] rounded-lg px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
+                <input id="auth-password" type="password" autocomplete="current-password" placeholder="Password"
+                    class="w-full bg-[#282a2c] border border-[#333537] rounded-lg px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
+                <button id="auth-signin-btn" type="button"
+                    class="w-full px-3 py-2.5 rounded-full bg-[#4285f4] hover:bg-[#5b9bff] transition-colors text-sm font-medium text-white">Sign in</button>
+                <div class="text-right">
+                    <button id="auth-forgot-btn" type="button" class="text-[11px] text-blue-400 hover:underline">Forgot password?</button>
+                </div>
+                <button id="auth-google-btn" type="button"
+                    class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-full bg-white hover:bg-[#e8eaed] transition-colors text-sm font-medium text-[#1f1f1f]">
+                    <i class="ph ph-google-logo text-lg"></i> Continue with Google
+                </button>
+                <p class="text-[11px] text-[#9aa0a6]">New here? <button type="button" class="text-blue-400 hover:underline" onclick="setAuthTab('signup')">Create an account</button></p>
+            </div>
+            <div id="auth-panel-signup" class="hidden space-y-2" role="tabpanel">
+                <input id="signup-email" type="email" autocomplete="email" placeholder="Email (@gmail.com)"
+                    class="w-full bg-[#282a2c] border border-[#333537] rounded-lg px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
+                <input id="signup-password" type="password" autocomplete="new-password" placeholder="Password (at least 6 characters)"
+                    class="w-full bg-[#282a2c] border border-[#333537] rounded-lg px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
+                <p class="text-[10px] leading-snug text-[#9aa0a6]">Optional profile (helps personalised answers — all optional):</p>
+                <input id="auth-name" type="text" autocomplete="name" maxlength="60" placeholder="Name (optional)"
+                    class="w-full bg-[#282a2c] border border-[#333537] rounded-lg px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
+                <div class="flex gap-2">
+                    <input id="auth-age" type="number" min="1" max="120" inputmode="numeric" placeholder="Age (optional)"
+                        class="flex-1 min-w-0 bg-[#282a2c] border border-[#333537] rounded-lg px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
+                    <select id="auth-gender" aria-label="Gender (optional)"
+                        class="flex-1 min-w-0 bg-[#282a2c] border border-[#333537] rounded-lg px-2 py-2 text-sm text-[#e3e3e3] outline-none focus:ring-1 focus:ring-[#4285f4]">
+                        <option value="">Gender (optional)</option>
+                        <option value="female">Female</option>
+                        <option value="male">Male</option>
+                        <option value="other">Other</option>
+                        <option value="prefer_not_to_say">Prefer not to say</option>
+                    </select>
+                </div>
+                <button id="auth-signup-btn" type="button"
+                    class="w-full px-3 py-2.5 rounded-full bg-[#4285f4] hover:bg-[#5b9bff] transition-colors text-sm font-medium text-white">Create account</button>
+                <button id="auth-google-signup-btn" type="button"
+                    class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-full bg-white hover:bg-[#e8eaed] transition-colors text-sm font-medium text-[#1f1f1f]">
+                    <i class="ph ph-google-logo text-lg"></i> Continue with Google
+                </button>
+                <p class="text-[11px] text-[#9aa0a6]">Already have an account? <button type="button" class="text-blue-400 hover:underline" onclick="setAuthTab('signin')">Sign in</button></p>
+            </div>
+            <p id="auth-status" class="auth-status-text text-[11px] text-[#c4c7c5]" aria-live="polite"></p>
+            <p class="text-[10px] leading-snug text-[#9aa0a6]">Login is optional. As a guest you can chat right away; sign in to save your chats and open them on any device. Only @gmail.com addresses are allowed for email sign in / sign up.</p>
+        </div>
+    </div>
+
     <!-- Set-new-password modal: shown when the user arrives from the
          Supabase password-reset email link (PASSWORD_RECOVERY event). -->
     <div id="recovery-overlay" class="fixed inset-0 z-[70] hidden items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="recovery-title">
@@ -614,10 +678,8 @@
         }
         function focusLogin() {
             closeSettings();
-            if (window.innerWidth < 768 && !sidebarOpen) toggleSidebar();
-            const el = document.getElementById('auth-email');
-            if (el && el.offsetParent !== null) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); }
-            else { /* already signed in: account is in Settings/sidebar */ }
+            if (typeof currentUser !== 'undefined' && currentUser) { openSettings(); return; }
+            openAuthModal('signin');
         }
         renderProjectFeatures();
 
@@ -1189,7 +1251,7 @@
         document.getElementById('settings-overlay').addEventListener('click', (e) => {
             if (e.target.id === 'settings-overlay') closeSettings();
         });
-        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSettings(); });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeSettings(); closeAuthModal(); } });
         function renderSettingsAccount() {
             const box = document.getElementById('settings-account');
             if (!box) return;
@@ -1260,8 +1322,7 @@
                         class="w-full px-3 py-2.5 rounded-full bg-[#4285f4] hover:bg-[#5b9bff] transition-colors text-sm font-medium text-white">Log in / Sign up</button>`;
                 document.getElementById('settings-login-btn').addEventListener('click', () => {
                     closeSettings();
-                    if (window.innerWidth < 768 && !sidebarOpen) toggleSidebar();
-                    document.getElementById('auth-email').focus();
+                    openAuthModal('signin');
                 });
             }
         }
@@ -1369,16 +1430,26 @@
             }
         }
 
-        // Toggle Sidebar function (especially for mobile)
+        // Toggle Sidebar: works on desktop (collapse, content reflows)
+        // and mobile (slide over with overlay). aria-expanded mirrors state.
+        function syncSidebarAria() {
+            document.querySelectorAll('.sidebar-toggle').forEach(b =>
+                b.setAttribute('aria-expanded', String(sidebarOpen)));
+        }
         function toggleSidebar() {
             sidebarOpen = !sidebarOpen;
-            if (sidebarOpen) {
+            if (window.innerWidth >= 768) {
+                sidebar.classList.toggle('sidebar-collapsed', !sidebarOpen);
+                sidebar.classList.remove('-translate-x-full');
+                overlay.classList.add('hidden');
+            } else if (sidebarOpen) {
                 sidebar.classList.remove('-translate-x-full');
                 overlay.classList.remove('hidden');
             } else {
                 sidebar.classList.add('-translate-x-full');
                 overlay.classList.add('hidden');
             }
+            syncSidebarAria();
         }
 
         // Toggle Tools Popover
@@ -1417,19 +1488,26 @@
             }
         });
 
-        // Initialize display state on load based on screen width
+        // Sync sidebar only when crossing the mobile/desktop breakpoint,
+        // so a desktop-collapsed sidebar stays collapsed on resize.
+        let sidebarWasDesktop = window.innerWidth >= 768;
+        sidebarOpen = sidebarWasDesktop;
+        syncSidebarAria();
         window.addEventListener('resize', () => {
-            if (window.innerWidth >= 768) {
-                // Desktop
+            const isDesktop = window.innerWidth >= 768;
+            if (isDesktop === sidebarWasDesktop) return;
+            sidebarWasDesktop = isDesktop;
+            if (isDesktop) {
                 sidebar.classList.remove('-translate-x-full');
                 overlay.classList.add('hidden');
-                sidebarOpen = true;
+                sidebarOpen = !sidebar.classList.contains('sidebar-collapsed');
             } else {
-                // Mobile
+                sidebar.classList.remove('sidebar-collapsed');
                 sidebar.classList.add('-translate-x-full');
                 overlay.classList.add('hidden');
                 sidebarOpen = false;
             }
+            syncSidebarAria();
         });
 
 
@@ -1459,8 +1537,11 @@
             // Guest mode is intended: never show Supabase's anonymous
             // sign-in notice as a red error to visitors.
             if (/anonymous/i.test(String(text || ''))) { text = ''; isError = false; }
-            authStatusEl.textContent = text || '';
-            authStatusEl.className = 'text-[11px] ' + (isError ? 'text-red-400' : 'text-[#c4c7c5]');
+            document.querySelectorAll('.auth-status-text').forEach(el => {
+                el.textContent = text || '';
+                el.className = el.className.replace(/text-(red-400|\[#c4c7c5\])/g, '').trim() +
+                    ' ' + (isError ? 'text-red-400' : 'text-[#c4c7c5]');
+            });
         }
         // ---- Optional user profile (name/age/gender/plan) ----
         // Stored in Supabase user_metadata at sign up, editable in
@@ -1474,7 +1555,7 @@
                 age: (Number.isFinite(age) && age >= 1 && age <= 120) ? age : null,
                 gender: ['female','male','other','prefer_not_to_say'].includes(m.gender) ? m.gender : '',
                 plan: String(m.plan || '').trim().toLowerCase() === 'pro' ? 'Pro' : 'Free',
-                avatarUrl: String(m.avatar_url || m.picture || '').trim()
+                avatarUrl: /^https:\/\//i.test(String(m.avatar_url || m.picture || '').trim()) ? String(m.avatar_url || m.picture).trim() : ''
             };
         }
         function displayName() {
@@ -1511,12 +1592,49 @@
             if (prof.gender) out.gender = prof.gender;
             return Object.keys(out).length ? out : null;
         }
+        // ---- Floating auth modal (sign in / create account) ----
+        function setAuthTab(tab) {
+            const signup = tab === 'signup';
+            document.getElementById('auth-panel-signin').classList.toggle('hidden', signup);
+            document.getElementById('auth-panel-signup').classList.toggle('hidden', !signup);
+            document.getElementById('auth-tab-signin').setAttribute('aria-selected', String(!signup));
+            document.getElementById('auth-tab-signup').setAttribute('aria-selected', String(signup));
+            document.getElementById('auth-title').textContent = signup ? 'Create account' : 'Welcome back';
+        }
+        function openAuthModal(tab) {
+            setAuthTab(tab === 'signup' ? 'signup' : 'signin');
+            const ov = document.getElementById('auth-overlay');
+            ov.classList.remove('hidden'); ov.classList.add('flex');
+            const emailEl = document.getElementById(tab === 'signup' ? 'signup-email' : 'auth-email');
+            if (emailEl) setTimeout(() => emailEl.focus(), 30);
+        }
+        function closeAuthModal() {
+            const ov = document.getElementById('auth-overlay');
+            if (!ov) return;
+            ov.classList.add('hidden'); ov.classList.remove('flex');
+        }
+        document.getElementById('auth-overlay').addEventListener('click', (e) => {
+            if (e.target.id === 'auth-overlay') closeAuthModal();
+        });
+        // Only @gmail.com email addresses may sign up / sign in with
+        // email+password. Google login is unaffected (already Gmail).
+        function isGmailAddress(email) {
+            return /^[^\s@]+@gmail\.com$/i.test(String(email || '').trim());
+        }
+        function requireGmail(email, focusId) {
+            if (isGmailAddress(email)) return true;
+            authSetStatus('Only @gmail.com addresses are allowed. শুধু @gmail.com ঠিকানা ব্যবহার করা যাবে।', true);
+            const el = document.getElementById(focusId);
+            if (el) el.focus();
+            return false;
+        }
         function renderAuthState() {
             renderIdentity();
             renderSettingsAccount();
             const out = document.getElementById('auth-logged-out');
             const inn = document.getElementById('auth-logged-in');
             if (currentUser) {
+                closeAuthModal();
                 out.classList.add('hidden'); inn.classList.remove('hidden');
                 document.getElementById('user-email').textContent = currentUser.email || 'Signed in';
                 const avatar = document.getElementById('user-avatar');
@@ -1653,7 +1771,10 @@
         }
         async function handleAuthResult(promise, successText) {
             authSetStatus('Please wait…');
+            const authBtns = ['auth-signin-btn','auth-signup-btn'].map(id => document.getElementById(id)).filter(Boolean);
+            authBtns.forEach(b => b.setAttribute('aria-busy', 'true'));
             const { data, error } = await promise;
+            authBtns.forEach(b => b.removeAttribute('aria-busy'));
             if (error) { authSetStatus(friendlyAuthError(error), true); return; }
             if (data && data.user && !data.session) {
                 authSetStatus('Check your email to confirm your account, then sign in.');
@@ -1661,12 +1782,15 @@
             }
             authSetStatus(successText || '');
         }
+        let chatSearchTimer = null;
         document.getElementById('chat-search').addEventListener('input', (e) => {
-            chatSearchQuery = e.target.value || '';
-            renderChatList();
+            const value = e.target.value || '';
+            clearTimeout(chatSearchTimer);
+            chatSearchTimer = setTimeout(() => { chatSearchQuery = value; renderChatList(); }, 150);
         });
         document.getElementById('auth-signin-btn').addEventListener('click', () => {
             if (!supabaseClient) { authSetStatus('Login is not set up yet (Supabase config missing).', true); return; }
+            if (!requireGmail(document.getElementById('auth-email').value, 'auth-email')) return;
             handleAuthResult(supabaseClient.auth.signInWithPassword({
                 email: document.getElementById('auth-email').value.trim(),
                 password: document.getElementById('auth-password').value
@@ -1674,6 +1798,7 @@
         });
         document.getElementById('auth-signup-btn').addEventListener('click', () => {
             if (!supabaseClient) { authSetStatus('Login is not set up yet (Supabase config missing).', true); return; }
+            if (!requireGmail(document.getElementById('signup-email').value, 'signup-email')) return;
             const ageRaw = document.getElementById('auth-age').value.trim();
             const age = ageRaw ? parseInt(ageRaw, 10) : null;
             if (ageRaw && (!Number.isFinite(age) || age < 1 || age > 120)) {
@@ -1687,12 +1812,12 @@
             if (age) profileData.age = age;
             if (profileGender) profileData.gender = profileGender;
             handleAuthResult(supabaseClient.auth.signUp({
-                email: document.getElementById('auth-email').value.trim(),
-                password: document.getElementById('auth-password').value,
+                email: document.getElementById('signup-email').value.trim(),
+                password: document.getElementById('signup-password').value,
                 options: { data: profileData }
             }), 'Account created.');
         });
-        document.getElementById('auth-google-btn').addEventListener('click', async () => {
+        async function handleGoogleLogin() {
             if (!supabaseClient) { authSetStatus('Login is not set up yet (Supabase config missing).', true); return; }
             // Owner must enable Google provider in Supabase Dashboard ->
             // Authentication -> Providers, and add this site's URL under
@@ -1702,7 +1827,9 @@
                 options: { redirectTo: window.location.origin + window.location.pathname }
             });
             if (error) authSetStatus(friendlyAuthError(error), true);
-        });
+        }
+        document.getElementById('auth-google-btn').addEventListener('click', handleGoogleLogin);
+        document.getElementById('auth-google-signup-btn').addEventListener('click', handleGoogleLogin);
         // ---- Forgot password: email a reset link back to this page ----
         document.getElementById('auth-forgot-btn').addEventListener('click', async () => {
             if (!supabaseClient) { authSetStatus('Login is not set up yet (Supabase config missing).', true); return; }
@@ -1712,6 +1839,7 @@
                 document.getElementById('auth-email').focus();
                 return;
             }
+            if (!requireGmail(email, 'auth-email')) return;
             authSetStatus('Sending password-reset email…');
             const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
                 redirectTo: window.location.origin + window.location.pathname
@@ -1755,7 +1883,8 @@
                 window.history.replaceState(null, '', window.location.pathname);
             authSetStatus('New password saved. You are signed in — use this password next time you sign in.');
         });
-        document.getElementById('auth-logout-btn').addEventListener('click', async () => {
+        document.getElementById('auth-logout-btn').addEventListener('click', async (e) => {
+            e.stopPropagation();
             clearKbAdminPassword();
             if (supabaseClient) await supabaseClient.auth.signOut();
         });

@@ -403,3 +403,35 @@ missing fitting layers in `Backend/ai_layers.py` (pure stdlib):
 - Evals: +5 source cases (identity/greeting/plan/avatar, no "Hi Mr.",
   optional profile sign-up/Settings, backend profile sanitize +
   cache-off, centred input + demo note).
+
+### 2026-12-31 — Floating auth modal, Gmail-only, glass UI, sidebar fix
+- Login/sign-up moved out of the always-visible sidebar form: a
+  "Log in / Create account" entry sits at the bottom of the left
+  sidebar beside the location area (logged-in users see their
+  avatar/name chip there with log out; clicking it opens Settings).
+  Clicking opens a floating modal with Sign in (email + password,
+  forgot password, Google) and Create account (email, password,
+  optional name/age/gender) tabs — profile fields only ever appear
+  on Create account. Header avatar also opens login (guest) or
+  Settings (signed in). Settings account section unchanged.
+- Only @gmail.com addresses are allowed for email sign in, sign up
+  and password reset (validated before submit, clear error);
+  Google login unaffected.
+- Hamburger beside the title now toggles the sidebar on desktop
+  (smooth collapse, content reflows) and mobile (slide + overlay),
+  with aria-expanded; resize only syncs on breakpoint crossing.
+- Title renamed "Research Assistant" -> "Personal Assistant"
+  (header + page title).
+- Glass UI where fitting: sidebar, header, input box, auth/settings
+  modals and tool chips use translucent one-colour surfaces with
+  backdrop blur (limited areas for performance), subtle borders and
+  highlights, readable in dark and light, solid fallback when
+  backdrop-filter is unsupported.
+- Standing lessons: modal pop-in + tab glide micro-interactions,
+  auth buttons show busy state, chat search debounced (150ms);
+  security pass — profile rendering stays escaped, avatar URLs are
+  https-only, Gmail validation cannot be bypassed via profile
+  fields, no new token storage (Supabase session handling as-is).
+- Evals: +6 source cases (floating auth modal, Gmail-only, sidebar
+  toggle, micro-interactions/debounce, glass UI + rename, no old
+  title).

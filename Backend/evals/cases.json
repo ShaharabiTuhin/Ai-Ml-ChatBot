@@ -804,6 +804,72 @@
         "id=\"chat-input-wrap\"",
         "Demo password \"1212\" — try the feature."
       ]
+    },
+    {
+      "id": "frontend-floating-auth-modal",
+      "type": "source_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "id=\"auth-overlay\"",
+        "id=\"auth-tab-signin\"",
+        "id=\"auth-tab-signup\"",
+        "id=\"auth-panel-signin\"",
+        "id=\"auth-panel-signup\"",
+        "function openAuthModal(tab)",
+        "Log in / Create account"
+      ]
+    },
+    {
+      "id": "frontend-gmail-only-email-auth",
+      "type": "source_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "function isGmailAddress(email)",
+        "Only @gmail.com addresses are allowed",
+        "requireGmail(document.getElementById('auth-email').value, 'auth-email')",
+        "requireGmail(document.getElementById('signup-email').value, 'signup-email')",
+        "handleGoogleLogin"
+      ]
+    },
+    {
+      "id": "frontend-sidebar-toggle-desktop-mobile",
+      "type": "source_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "#sidebar.sidebar-collapsed{margin-left:-280px}",
+        "function syncSidebarAria()",
+        "aria-expanded",
+        "sidebarWasDesktop"
+      ]
+    },
+    {
+      "id": "frontend-auth-microinteractions-debounce",
+      "type": "source_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "@keyframes modalIn",
+        "chatSearchTimer",
+        "aria-busy"
+      ]
+    },
+    {
+      "id": "frontend-glass-ui-personal-assistant",
+      "type": "source_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "backdrop-filter:blur(14px)",
+        "@supports not ((backdrop-filter:blur(1px))",
+        "<title>Personal Assistant</title>",
+        ">Personal Assistant<"
+      ]
+    },
+    {
+      "id": "frontend-no-research-assistant",
+      "type": "source_not_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "Research Assistant"
+      ]
     }
   ],
   "description": "Fixed eval set for Ai-Ml-ChatBot layers (cache, router, guardrails, detectors). Offline checks need no API keys. Live checks (--live) post the question to a running backend and check the answer text."
