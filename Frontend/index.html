@@ -146,6 +146,10 @@
                         <button id="auth-signup-btn" type="button"
                             class="flex-1 px-3 py-2 rounded-full bg-[#333537] hover:bg-[#3c4043] transition-colors text-sm text-[#e3e3e3]">Sign up</button>
                     </div>
+                    <div class="text-right">
+                        <button id="auth-forgot-btn" type="button"
+                            class="text-[11px] text-blue-400 hover:underline">Forgot password?</button>
+                    </div>
                     <button id="auth-google-btn" type="button"
                         class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-full bg-white hover:bg-[#e8eaed] transition-colors text-sm font-medium text-[#1f1f1f]">
                         <i class="ph ph-google-logo text-lg"></i> Continue with Google
@@ -457,6 +461,26 @@
                      in the script. Tap a row for an honest short description;
                      tool features select that tool. -->
                 <div id="project-features" class="space-y-0.5"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Set-new-password modal: shown when the user arrives from the
+         Supabase password-reset email link (PASSWORD_RECOVERY event). -->
+    <div id="recovery-overlay" class="fixed inset-0 z-[70] hidden items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="recovery-title">
+        <div class="w-full max-w-sm bg-[#1e1f20] border border-[#333537] rounded-3xl shadow-2xl p-5 space-y-4">
+            <h2 id="recovery-title" class="text-lg font-medium text-[#e3e3e3]">Set a new password</h2>
+            <p class="text-xs text-[#c4c7c5]">You opened the password-reset link from your email. Choose a new password for your account.</p>
+            <input id="recovery-password" type="password" autocomplete="new-password" placeholder="New password (at least 6 characters)"
+                class="w-full bg-[#282a2c] border border-[#333537] rounded-lg px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
+            <input id="recovery-password-confirm" type="password" autocomplete="new-password" placeholder="Confirm new password"
+                class="w-full bg-[#282a2c] border border-[#333537] rounded-lg px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
+            <p id="recovery-status" class="text-[11px] text-[#c4c7c5]" aria-live="polite"></p>
+            <div class="flex gap-2">
+                <button id="recovery-save-btn" type="button"
+                    class="flex-1 px-3 py-2 rounded-full bg-[#4285f4] hover:bg-[#5b9bff] transition-colors text-sm font-medium text-white">Save new password</button>
+                <button id="recovery-cancel-btn" type="button"
+                    class="px-3 py-2 rounded-full bg-[#333537] hover:bg-[#3c4043] transition-colors text-sm text-[#e3e3e3]">Cancel</button>
             </div>
         </div>
     </div>
@@ -1489,10 +1513,27 @@
             if (error) authSetStatus('Message could not be saved: ' + error.message, true);
             else loadUserChats(); // refresh order/titles quietly
         }
+        // Friendlier wording for common Supabase auth errors. The raw
+        // "Invalid login credentials" confuses people whose account was
+        // created with Google (no password exists) or who never signed up.
+        function friendlyAuthError(error) {
+            const msg = String((error && error.message) || error || '');
+            if (/invalid login credentials/i.test(msg))
+                return 'Email or password did not match. Check your password, tap "Forgot password?" to reset it, or Sign up first if you have no account. If you signed up with Google, that account has no password — use "Continue with Google".';
+            if (/email not confirmed/i.test(msg))
+                return 'Your email is not confirmed yet. Open the confirmation link we emailed you, then sign in.';
+            if (/user already registered/i.test(msg))
+                return 'This email already has an account. Sign in instead, or tap "Forgot password?" if you do not remember the password.';
+            if (/password should be at least/i.test(msg))
+                return 'Password is too short — use at least 6 characters.';
+            if (/rate limit|too many requests/i.test(msg))
+                return 'Too many tries. Wait a minute, then try again.';
+            return msg;
+        }
         async function handleAuthResult(promise, successText) {
             authSetStatus('Please wait…');
             const { data, error } = await promise;
-            if (error) { authSetStatus(error.message, true); return; }
+            if (error) { authSetStatus(friendlyAuthError(error), true); return; }
             if (data && data.user && !data.session) {
                 authSetStatus('Check your email to confirm your account, then sign in.');
                 return;
@@ -1526,7 +1567,59 @@
                 provider: 'google',
                 options: { redirectTo: window.location.origin + window.location.pathname }
             });
-            if (error) authSetStatus(error.message, true);
+            if (error) authSetStatus(friendlyAuthError(error), true);
+        });
+        // ---- Forgot password: email a reset link back to this page ----
+        document.getElementById('auth-forgot-btn').addEventListener('click', async () => {
+            if (!supabaseClient) { authSetStatus('Login is not set up yet (Supabase config missing).', true); return; }
+            const email = document.getElementById('auth-email').value.trim();
+            if (!email) {
+                authSetStatus('Type your email in the Email box above, then tap "Forgot password?" again.', true);
+                document.getElementById('auth-email').focus();
+                return;
+            }
+            authSetStatus('Sending password-reset email…');
+            const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+                redirectTo: window.location.origin + window.location.pathname
+            });
+            if (error) { authSetStatus(friendlyAuthError(error), true); return; }
+            authSetStatus('Password-reset email sent to ' + email + '. Open the link in that email (check Spam too) to set a new password.');
+        });
+        // ---- Set new password (arriving from the reset email link) ----
+        const recoveryOverlay = document.getElementById('recovery-overlay');
+        const recoveryStatusEl = document.getElementById('recovery-status');
+        function recoverySetStatus(text, isError=false) {
+            recoveryStatusEl.textContent = text || '';
+            recoveryStatusEl.className = 'text-[11px] ' + (isError ? 'text-red-400' : 'text-[#c4c7c5]');
+        }
+        function showRecoveryModal() {
+            recoveryOverlay.classList.remove('hidden');
+            recoveryOverlay.classList.add('flex');
+            recoverySetStatus('');
+            document.getElementById('recovery-password').focus();
+        }
+        function hideRecoveryModal() {
+            recoveryOverlay.classList.add('hidden');
+            recoveryOverlay.classList.remove('flex');
+            document.getElementById('recovery-password').value = '';
+            document.getElementById('recovery-password-confirm').value = '';
+        }
+        document.getElementById('recovery-cancel-btn').addEventListener('click', hideRecoveryModal);
+        document.getElementById('recovery-save-btn').addEventListener('click', async () => {
+            if (!supabaseClient) { recoverySetStatus('Login is not set up yet (Supabase config missing).', true); return; }
+            const password = document.getElementById('recovery-password').value;
+            const confirm = document.getElementById('recovery-password-confirm').value;
+            if (password.length < 6) { recoverySetStatus('Password is too short — use at least 6 characters.', true); return; }
+            if (password !== confirm) { recoverySetStatus('The two passwords do not match. Type the same password in both boxes.', true); return; }
+            recoverySetStatus('Saving your new password…');
+            const { error } = await supabaseClient.auth.updateUser({ password });
+            if (error) { recoverySetStatus(friendlyAuthError(error), true); return; }
+            hideRecoveryModal();
+            // Drop the recovery tokens from the URL so a refresh does
+            // not reopen this modal.
+            if (window.history && window.history.replaceState)
+                window.history.replaceState(null, '', window.location.pathname);
+            authSetStatus('New password saved. You are signed in — use this password next time you sign in.');
         });
         document.getElementById('auth-logout-btn').addEventListener('click', async () => {
             if (supabaseClient) await supabaseClient.auth.signOut();
@@ -1537,16 +1630,25 @@
             const { data } = await supabaseClient.auth.getSession();
             currentUser = data && data.session ? data.session.user : null;
             renderAuthState();
+            // Fallback if PASSWORD_RECOVERY fired before the listener
+            // below was registered: the reset link carries type=recovery.
+            if (/type=recovery/.test(window.location.hash || '')) showRecoveryModal();
             if (currentUser) {
                 await loadUserChats();
                 if (userChats.length && !userHasInteracted) await openChat(userChats[0].id);
             } else {
                 loadConversationHistory(); // guest history, as before
             }
-            supabaseClient.auth.onAuthStateChange(async (_event, session) => {
+            supabaseClient.auth.onAuthStateChange(async (event, session) => {
                 const wasUser = currentUser;
                 currentUser = session ? session.user : null;
                 renderAuthState();
+                if (event === 'PASSWORD_RECOVERY') {
+                    // Arrived from the reset email link: ask for the
+                    // new password right away.
+                    showRecoveryModal();
+                    return;
+                }
                 if (currentUser && (!wasUser || wasUser.id !== currentUser.id)) {
                     authSetStatus('Signed in. Your chats are saved to your account.');
                     await loadUserChats();

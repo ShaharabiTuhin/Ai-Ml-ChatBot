@@ -350,3 +350,19 @@ missing fitting layers in `Backend/ai_layers.py` (pure stdlib):
   conversation context (its own store is ephemeral on Vercel), so the
   model remembers where the chat ended. Cache stays off with history.
 - Evals: +2 source cases (pagination/continuation, backend history).
+
+### 2026-12-31 — Forgot password + friendlier login errors
+- "Forgot password?" link under Sign in: emails a Supabase reset link
+  (`resetPasswordForEmail`, redirect back to this page); clear status
+  messages for missing email / sent / errors. Owner note: the site URL
+  must be allowed in Supabase Authentication -> URL Configuration.
+- Arriving from the reset link (`PASSWORD_RECOVERY` event, with a
+  `type=recovery` hash fallback) opens a set-new-password modal
+  (confirm field, min 6 chars) saved via `auth.updateUser`; recovery
+  tokens are stripped from the URL after saving.
+- Friendlier auth errors: invalid credentials now hints to check the
+  password, reset it, sign up first, or use Google (Google accounts
+  have no password); also email-not-confirmed, already-registered,
+  short-password and rate-limit wording.
+- Evals: +1 source case (forgot-password flow). 72 passed, 4 live
+  skipped.

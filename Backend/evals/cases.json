@@ -9,7 +9,7 @@
     {
       "expect_route": "fast",
       "id": "route-easy-bangla",
-      "question": "মেশিন লার্নিং কী?",
+      "question": "\u09ae\u09c7\u09b6\u09bf\u09a8 \u09b2\u09be\u09b0\u09cd\u09a8\u09bf\u0982 \u0995\u09c0?",
       "type": "route"
     },
     {
@@ -60,7 +60,7 @@
     {
       "expect": true,
       "id": "cacheable-bangla",
-      "question": "মেশিন লার্নিং কী?",
+      "question": "\u09ae\u09c7\u09b6\u09bf\u09a8 \u09b2\u09be\u09b0\u09cd\u09a8\u09bf\u0982 \u0995\u09c0?",
       "type": "cacheable"
     },
     {
@@ -193,18 +193,18 @@
     },
     {
       "expect_contains_any": [
-        "মেশিন",
+        "\u09ae\u09c7\u09b6\u09bf\u09a8",
         "machine",
         "Machine"
       ],
       "id": "live-bangla",
-      "question": "মেশিন লার্নিং কী, সহজভাবে বলো।",
+      "question": "\u09ae\u09c7\u09b6\u09bf\u09a8 \u09b2\u09be\u09b0\u09cd\u09a8\u09bf\u0982 \u0995\u09c0, \u09b8\u09b9\u099c\u09ad\u09be\u09ac\u09c7 \u09ac\u09b2\u09cb\u0964",
       "type": "live"
     },
     {
       "expect_contains_any": [
         "Dhaka",
-        "ঢাকা"
+        "\u09a2\u09be\u0995\u09be"
       ],
       "id": "live-general",
       "question": "What is the capital of Bangladesh?",
@@ -660,7 +660,7 @@
         "PROJECT_FEATURES",
         "Fast / Think / Pro modes",
         "Deep Search (web)",
-        "OCR — text from image",
+        "OCR \u2014 text from image",
         "Knowledge Base RAG",
         "Knowledge Base upload",
         "PDF chat",
@@ -709,6 +709,22 @@
         "def sanitize_client_history",
         "prior_history = sanitize_client_history(chat.history)",
         "history = list(prior_history) + [(\"user\", message)]"
+      ]
+    },
+    {
+      "id": "frontend-forgot-password-flow",
+      "type": "source_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "id=\"auth-forgot-btn\"",
+        "Forgot password?",
+        "supabaseClient.auth.resetPasswordForEmail(email, {",
+        "redirectTo: window.location.origin + window.location.pathname",
+        "event === 'PASSWORD_RECOVERY'",
+        "showRecoveryModal()",
+        "supabaseClient.auth.updateUser({ password })",
+        "function friendlyAuthError(error)",
+        "that account has no password"
       ]
     }
   ],
