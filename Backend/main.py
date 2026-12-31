@@ -1754,11 +1754,11 @@ def do_text_chat(message: str, session_id: str, mode: Optional[str] = None, tool
 
 
 @traceable(name="image_chat_chain", run_type="chain")
-def do_image_chat(message: str, image_base64: str, image_mime_type: str, session_id: str, mode: Optional[str] = None, tools=None) -> str:
+def do_image_chat(message: str, image_base64: str, image_mime_type: str, session_id: str, mode: Optional[str] = None, tools=None, prior_history=None) -> str:
     """Image path: Gemini Vision first, then local OCR fallback when Gemini fails."""
     image_bytes = validate_and_decode_image(image_base64, image_mime_type)
     rag_context = get_rag_response(message)
-    history = get_recent_chat_history(session_id, limit=8)
+    history = prior_history if prior_history else get_recent_chat_history(session_id, limit=8)
     prompt = build_context_prompt(
         message,
         rag_context=rag_context,
@@ -1815,13 +1815,13 @@ def do_image_chat(message: str, image_base64: str, image_mime_type: str, session
 
 
 @traceable(name="pdf_chat_chain", run_type="chain")
-def do_pdf_chat(message: str, document_base64: str, document_mime_type: str, session_id: str, mode: Optional[str] = None, tools=None) -> str:
+def do_pdf_chat(message: str, document_base64: str, document_mime_type: str, session_id: str, mode: Optional[str] = None, tools=None, prior_history=None) -> str:
     document_bytes = validate_and_decode_pdf(document_base64, document_mime_type)
     extracted_text = extract_pdf_text(document_bytes)
     if not extracted_text:
         raise RuntimeError("No readable text found in the uploaded PDF.")
 
-    history = get_recent_chat_history(session_id, limit=12)
+    history = prior_history if prior_history else get_recent_chat_history(session_id, limit=12)
     rag_context = get_rag_response(message)
     prompt = build_pdf_prompt(
         message=message,
@@ -1854,6 +1854,11 @@ def build_error_payload(code: str, message: str, details: Optional[str] = None) 
 # API Routes
 # ---------------------------------------------------------------------------
 
+class HistoryItem(BaseModel):
+    role: str = ""
+    content: str = ""
+
+
 class ChatMessage(BaseModel):
     message: str = ""
     session_id: Optional[str] = None
@@ -1872,6 +1877,23 @@ class ChatMessage(BaseModel):
     # added server-side (ai_layers.TOOL_INSTRUCTIONS); the user never
     # sees it in the input box. Unknown names are ignored safely.
     tools: Optional[List[str]] = None
+    # Prior messages of the open chat, sent by the frontend so a
+    # reopened old chat continues with context (the backend history
+    # store is ephemeral on Vercel). Sanitised/capped server-side.
+    history: Optional[List[HistoryItem]] = None
+
+
+def sanitize_client_history(items) -> list[tuple[str, str]]:
+    """Cap and clean frontend-supplied prior history: last 12 turns,
+    user/assistant only, 2000 chars each. Never trusted beyond being
+    conversation context for the model."""
+    out: list[tuple[str, str]] = []
+    for item in (items or [])[-12:]:
+        role = (getattr(item, "role", "") or "").strip().lower()
+        content = (getattr(item, "content", "") or "").strip()[:2000]
+        if role in ("user", "assistant") and content:
+            out.append((role, content))
+    return out
 
 
 def build_location_context(chat: ChatMessage) -> str:
@@ -1904,7 +1926,7 @@ def get_location_response(chat: ChatMessage) -> Optional[str]:
 
 
 @traceable(name="text_chat_with_context_chain", run_type="chain")
-def do_text_chat_with_context(message: str, session_id: str, location_context: str = "", mode: Optional[str] = None, tools=None) -> str:
+def do_text_chat_with_context(message: str, session_id: str, location_context: str = "", mode: Optional[str] = None, tools=None, prior_history=None) -> str:
     selected_tools = normalize_tools(tools)
     use_search = should_use_search(message) or "internet_search" in selected_tools
     if use_search:
@@ -1915,7 +1937,12 @@ def do_text_chat_with_context(message: str, session_id: str, location_context: s
         logger.info("router mode=%s route=%s model=%s reason=%s", route.mode, route.name, route.model, route.reason)
         return check_output(run_full_web_search_chain(message, location_context=location_context, mode=mode, tools=selected_tools))
 
-    history = get_recent_chat_history(session_id, limit=12)
+    # Reopened old chat: frontend-supplied prior history is the context
+    # (backend store is ephemeral); append current question for prompt.
+    if prior_history:
+        history = list(prior_history) + [("user", message)]
+    else:
+        history = get_recent_chat_history(session_id, limit=12)
     # Cache only plain, context-free questions: no prior history, no
     # location. (The endpoint saves the current user message before calling
     # us, so history[-1] is this question itself, not prior context.
@@ -1980,6 +2007,7 @@ async def chat_endpoint(chat: ChatMessage):
         user_content = f"{raw_message}\n[PDF: {chat.document_name}]".strip()
 
     save_chat_message(session_id, "user", user_content)
+    prior_history = sanitize_client_history(chat.history)
     _last_layer_meta.clear()
 
     try:
@@ -2009,11 +2037,11 @@ async def chat_endpoint(chat: ChatMessage):
                 return {"response": weather_response, "session_id": session_id}
 
         if chat.document_base64 and chat.document_mime_type:
-            response_text = do_pdf_chat(enriched_message, chat.document_base64, chat.document_mime_type, session_id, mode=chat.mode, tools=selected_tools)
+            response_text = do_pdf_chat(enriched_message, chat.document_base64, chat.document_mime_type, session_id, mode=chat.mode, tools=selected_tools, prior_history=prior_history)
         elif chat.image_base64 and chat.image_mime_type:
-            response_text = do_image_chat(enriched_message, chat.image_base64, chat.image_mime_type, session_id, mode=chat.mode, tools=selected_tools)
+            response_text = do_image_chat(enriched_message, chat.image_base64, chat.image_mime_type, session_id, mode=chat.mode, tools=selected_tools, prior_history=prior_history)
         else:
-            response_text = do_text_chat_with_context(enriched_message, session_id, location_context, mode=chat.mode, tools=selected_tools)
+            response_text = do_text_chat_with_context(enriched_message, session_id, location_context, mode=chat.mode, tools=selected_tools, prior_history=prior_history)
 
         save_chat_message(session_id, "assistant", response_text)
         payload = {"response": response_text, "session_id": session_id}

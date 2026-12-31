@@ -338,3 +338,15 @@ missing fitting layers in `Backend/ai_layers.py` (pure stdlib):
   (FAISS does not run on Vercel; production RAG is Knowledge Base
   TF-IDF retrieval).
 - Evals: +2 source cases (all features present, no FAISS claim).
+
+### 2026-12-31 — Old chat continuation (all messages, resume where it ended)
+- Opening a chat from history loads ALL its messages (paginated
+  `range()` past Supabase's 1000-row cap), in order, and jumps
+  instantly to the last message.
+- Continuing an old chat appends to the same Supabase chat (title
+  unchanged; chat id captured at send so switching mid-send cannot
+  misfile the answer). The frontend sends the last 12 prior messages
+  as `history`; the backend sanitises/caps them and uses them as
+  conversation context (its own store is ephemeral on Vercel), so the
+  model remembers where the chat ended. Cache stays off with history.
+- Evals: +2 source cases (pagination/continuation, backend history).

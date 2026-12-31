@@ -650,7 +650,7 @@
         if (chatScroll) chatScroll.addEventListener('scroll', () => {
             stickToBottom = chatScroll.scrollHeight - chatScroll.scrollTop - chatScroll.clientHeight < 160;
         }, { passive: true });
-        function scrollChat(force=false){ if(!chatScroll) return; if(force||stickToBottom){ chatScroll.scrollTo({top:chatScroll.scrollHeight,behavior:reducedMotion?'auto':'smooth'}); stickToBottom=true; } }
+        function scrollChat(force=false,instant=false){ if(!chatScroll) return; if(force||stickToBottom){ chatScroll.scrollTo({top:chatScroll.scrollHeight,behavior:(instant||reducedMotion)?'auto':'smooth'}); stickToBottom=true; } }
         async function copyTextToClipboard(text){
             try { await navigator.clipboard.writeText(text); return true; }
             catch (_) {
@@ -1103,6 +1103,7 @@
             window.location.reload();
         }
         function clearChatView() {
+            currentChatMessages = [];
             const chatContainer = document.getElementById('chat-container');
             chatContainer.querySelectorAll(':scope > div:not(#greeting)').forEach(el => el.remove());
             const greeting = document.getElementById('greeting');
@@ -1355,6 +1356,8 @@
             : null;
         let currentUser = null;
         let currentChatId = null;
+        let currentChatMessages = []; // all messages of the open chat, in order
+        let openChatSeq = 0; // guards against out-of-order openChat loads
         let userChats = [];
         const authStatusEl = document.getElementById('auth-status');
         function authSetStatus(text, isError=false) {
@@ -1426,22 +1429,36 @@
         }
         async function openChat(chatId) {
             if (!supabaseClient || !currentUser) return;
-            const { data, error } = await supabaseClient
-                .from('messages').select('role,content,created_at')
-                .eq('chat_id', chatId).order('created_at', { ascending: true });
-            if (error) { authSetStatus('Could not open chat: ' + error.message, true); return; }
+            const seq = ++openChatSeq;
+            // Load ALL messages: Supabase caps a single response at 1000
+            // rows, so page through with range() until a short page.
+            const all = [];
+            const PAGE = 1000;
+            for (let from = 0; ; from += PAGE) {
+                const { data, error } = await supabaseClient
+                    .from('messages').select('role,content,created_at')
+                    .eq('chat_id', chatId).order('created_at', { ascending: true })
+                    .range(from, from + PAGE - 1);
+                if (error) { authSetStatus('Could not open chat: ' + error.message, true); return; }
+                all.push(...(data || []));
+                if (!data || data.length < PAGE) break;
+            }
+            if (seq !== openChatSeq) return; // a newer open won the race
             currentChatId = chatId;
             chatSessionId = chatId; // backend history keyed per chat
             clearChatView();
+            currentChatMessages = all.map(m => ({ role: m.role, content: m.content || '' }));
             userHasInteracted = true;
             const greeting = document.getElementById('greeting');
-            if (greeting && data.length) greeting.style.display = 'none';
-            for (const m of data) {
+            if (greeting && all.length) greeting.style.display = 'none';
+            for (const m of all) {
                 if (m.role === 'user') appendUserMessage(m.content || '');
                 else appendAssistantMessage(m.content || '');
             }
             renderChatList();
-            scrollChat(true);
+            // Land exactly where the chat ended: instant jump to the
+            // last message after layout, not a smooth scroll from top.
+            requestAnimationFrame(() => scrollChat(true, true));
             if (window.innerWidth < 768 && sidebarOpen) toggleSidebar();
         }
         async function deleteChat(chatId, title) {
@@ -1464,10 +1481,11 @@
             userChats.unshift(data);
             renderChatList();
         }
-        async function saveMessageToSupabase(role, content) {
-            if (!supabaseClient || !currentUser || !currentChatId) return;
+        async function saveMessageToSupabase(role, content, chatId) {
+            const targetChatId = chatId || currentChatId;
+            if (!supabaseClient || !currentUser || !targetChatId) return;
             const { error } = await supabaseClient.from('messages')
-                .insert({ chat_id: currentChatId, user_id: currentUser.id, role, content: String(content || '') });
+                .insert({ chat_id: targetChatId, user_id: currentUser.id, role, content: String(content || '') });
             if (error) authSetStatus('Message could not be saved: ' + error.message, true);
             else loadUserChats(); // refresh order/titles quietly
         }
@@ -1712,10 +1730,17 @@
                     ? `${userVisibleMessage}\n[PDF: ${selectedDocumentName}]`.trim()
                     : userVisibleMessage;
             appendUserMessage(userContentToShow);
+            // Prior messages of THIS chat (old chat reopened = continue
+            // where it ended). Sent to the backend as context because
+            // its own history store is ephemeral on Vercel.
+            const priorHistory = currentChatMessages.slice(-12)
+                .map(m => ({ role: m.role, content: String(m.content || '').slice(0, 2000) }));
             // Logged in: create the saved chat on first message and store
             // the user message (RLS keeps it private to this user).
             await ensureCurrentChat(userVisibleMessage || selectedImageName || selectedDocumentName || 'New chat');
-            await saveMessageToSupabase('user', userContentToShow); // awaited so message order is correct
+            const sendingChatId = currentChatId; // append to this chat even if user switches mid-send
+            currentChatMessages.push({ role: 'user', content: userContentToShow });
+            await saveMessageToSupabase('user', userContentToShow, sendingChatId); // awaited so message order is correct
             
             // Clear input
             inputField.value = ''; autoGrowChatInput();
@@ -1741,6 +1766,7 @@
                     body: JSON.stringify({
                         message: userVisibleMessage,
                         session_id: chatSessionId,
+                        history: priorHistory,
                         mode: selectedProMode, // fast | think | pro (selector)
                         tools: [...selectedTools], // tool names only; backend adds instructions
                         user_location_primary: detectedLocationPrimary,
@@ -1772,7 +1798,8 @@
                         <div class="min-w-0 flex-1"><div class="text-[#e3e3e3] prose prose-invert max-w-none min-w-0"></div></div>`;
                     revealAssistant(agentLoadingDiv.querySelector('.prose'), text);
                     addCopyBtn(agentLoadingDiv.querySelector('.min-w-0'), text);
-                    saveMessageToSupabase('assistant', text);
+                    if (currentChatId === sendingChatId) currentChatMessages.push({ role: 'assistant', content: text });
+                    saveMessageToSupabase('assistant', text, sendingChatId);
                 }
             } catch (error) {
                 clearSelectedFile(); shakeInput();

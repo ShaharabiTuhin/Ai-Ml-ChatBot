@@ -687,6 +687,29 @@
         "Active Agents",
         "FAISS"
       ]
+    },
+    {
+      "id": "frontend-old-chat-all-messages",
+      "type": "source_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        ".range(from, from + PAGE - 1)",
+        "currentChatMessages = all.map",
+        "requestAnimationFrame(() => scrollChat(true, true))",
+        "history: priorHistory",
+        "const sendingChatId = currentChatId",
+        "saveMessageToSupabase('assistant', text, sendingChatId)"
+      ]
+    },
+    {
+      "id": "backend-client-history-context",
+      "type": "source_contains",
+      "file": "../main.py",
+      "needles": [
+        "def sanitize_client_history",
+        "prior_history = sanitize_client_history(chat.history)",
+        "history = list(prior_history) + [(\"user\", message)]"
+      ]
     }
   ],
   "description": "Fixed eval set for Ai-Ml-ChatBot layers (cache, router, guardrails, detectors). Offline checks need no API keys. Live checks (--live) post the question to a running backend and check the answer text."
