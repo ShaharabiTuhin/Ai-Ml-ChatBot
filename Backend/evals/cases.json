@@ -9,7 +9,7 @@
     {
       "expect_route": "fast",
       "id": "route-easy-bangla",
-      "question": "\u09ae\u09c7\u09b6\u09bf\u09a8 \u09b2\u09be\u09b0\u09cd\u09a8\u09bf\u0982 \u0995\u09c0?",
+      "question": "মেশিন লার্নিং কী?",
       "type": "route"
     },
     {
@@ -60,7 +60,7 @@
     {
       "expect": true,
       "id": "cacheable-bangla",
-      "question": "\u09ae\u09c7\u09b6\u09bf\u09a8 \u09b2\u09be\u09b0\u09cd\u09a8\u09bf\u0982 \u0995\u09c0?",
+      "question": "মেশিন লার্নিং কী?",
       "type": "cacheable"
     },
     {
@@ -193,18 +193,18 @@
     },
     {
       "expect_contains_any": [
-        "\u09ae\u09c7\u09b6\u09bf\u09a8",
+        "মেশিন",
         "machine",
         "Machine"
       ],
       "id": "live-bangla",
-      "question": "\u09ae\u09c7\u09b6\u09bf\u09a8 \u09b2\u09be\u09b0\u09cd\u09a8\u09bf\u0982 \u0995\u09c0, \u09b8\u09b9\u099c\u09ad\u09be\u09ac\u09c7 \u09ac\u09b2\u09cb\u0964",
+      "question": "মেশিন লার্নিং কী, সহজভাবে বলো।",
       "type": "live"
     },
     {
       "expect_contains_any": [
         "Dhaka",
-        "\u09a2\u09be\u0995\u09be"
+        "ঢাকা"
       ],
       "id": "live-general",
       "question": "What is the capital of Bangladesh?",
@@ -660,7 +660,7 @@
         "PROJECT_FEATURES",
         "Fast / Think / Pro modes",
         "Deep Search (web)",
-        "OCR \u2014 text from image",
+        "OCR — text from image",
         "Knowledge Base RAG",
         "Knowledge Base upload",
         "PDF chat",
@@ -745,6 +745,64 @@
         "sessionStorage.getItem('kb_admin_password')",
         "sessionStorage.setItem('kb_admin_password'",
         "localStorage.setItem('kb_admin_password'"
+      ]
+    },
+    {
+      "id": "frontend-identity-greeting-plan-avatar",
+      "type": "source_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "id=\"greeting-name\"",
+        "Hi there",
+        "id=\"plan-badge\"",
+        "FREE",
+        "id=\"header-avatar\"",
+        "function renderIdentity()",
+        "prof.plan.toUpperCase()"
+      ]
+    },
+    {
+      "id": "frontend-no-hi-mr",
+      "type": "source_not_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "Hi Mr."
+      ]
+    },
+    {
+      "id": "frontend-optional-profile-signup-settings",
+      "type": "source_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "id=\"auth-name\"",
+        "id=\"auth-age\"",
+        "id=\"auth-gender\"",
+        "options: { data: profileData }",
+        "id=\"settings-profile-save\"",
+        "supabaseClient.auth.updateUser({ data })",
+        "profile: profileForChat()"
+      ]
+    },
+    {
+      "id": "backend-profile-sanitize-cache-off",
+      "type": "source_contains",
+      "file": "../main.py",
+      "needles": [
+        "class UserProfile(BaseModel):",
+        "def sanitize_user_profile(profile)",
+        "profile_context = sanitize_user_profile(chat.profile)",
+        "and not profile_context",
+        "User profile context (optional"
+      ]
+    },
+    {
+      "id": "frontend-input-centred-demo-note",
+      "type": "source_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "#chat-input-wrap{align-self:center}",
+        "id=\"chat-input-wrap\"",
+        "Demo password \"1212\" — try the feature."
       ]
     }
   ],

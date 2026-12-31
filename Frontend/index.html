@@ -59,7 +59,13 @@
         #send-btn.is-ready{color:#7ab3ff} #chat-container{min-height:180px} .prose img{loading:lazy;max-height:420px;object-fit:contain} #char-count{min-height:14px}
         /* Auto-growing chat textarea: 1 line normally, up to 4 lines
            visible for multiline input, then scrolls internally. */
-        #chat-input{resize:none;overflow-y:hidden;line-height:1.5;max-height:120px;min-height:44px}
+        #chat-input{resize:none;overflow-y:hidden;line-height:1.5;max-height:120px;min-height:44px;display:block;padding-top:10px;padding-bottom:10px}
+        /* Single-line text sits vertically centred in the shell;
+           the wrapper centres itself until the textarea grows. */
+        #chat-input-wrap{align-self:center}
+        #chat-input-wrap.multiline{align-self:flex-end}
+        #char-count{display:none}
+        #char-count.show{display:block}
         #tools-btn{max-width:150px;flex-shrink:0} @media (max-width:640px){#tools-btn{max-width:104px;padding-left:8px;padding-right:8px}}
         #tools-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .copy-btn{opacity:.75;transition:opacity .18s} .assistant-wrap:hover .copy-btn,.copy-btn:focus-visible{opacity:1} .copy-btn.copied{color:#81c995;opacity:1}
@@ -140,6 +146,21 @@
                         class="w-full bg-[#282a2c] border border-[#333537] rounded-lg px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
                     <input id="auth-password" type="password" autocomplete="current-password" placeholder="Password"
                         class="w-full bg-[#282a2c] border border-[#333537] rounded-lg px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
+                    <p class="text-[10px] leading-snug text-[#9aa0a6]">Optional profile (only for sign up — helps personalised answers):</p>
+                    <input id="auth-name" type="text" autocomplete="name" maxlength="60" placeholder="Name (optional)"
+                        class="w-full bg-[#282a2c] border border-[#333537] rounded-lg px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
+                    <div class="flex gap-2">
+                        <input id="auth-age" type="number" min="1" max="120" inputmode="numeric" placeholder="Age (optional)"
+                            class="flex-1 min-w-0 bg-[#282a2c] border border-[#333537] rounded-lg px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
+                        <select id="auth-gender" aria-label="Gender (optional)"
+                            class="flex-1 min-w-0 bg-[#282a2c] border border-[#333537] rounded-lg px-2 py-2 text-sm text-[#e3e3e3] outline-none focus:ring-1 focus:ring-[#4285f4]">
+                            <option value="">Gender (optional)</option>
+                            <option value="female">Female</option>
+                            <option value="male">Male</option>
+                            <option value="other">Other</option>
+                            <option value="prefer_not_to_say">Prefer not to say</option>
+                        </select>
+                    </div>
                     <div class="flex gap-2">
                         <button id="auth-signin-btn" type="button"
                             class="flex-1 px-3 py-2 rounded-full bg-[#4285f4] hover:bg-[#5b9bff] transition-colors text-sm font-medium text-white">Sign in</button>
@@ -199,6 +220,7 @@
                 <input id="kb-admin-password" type="password" autocomplete="new-password"
                     placeholder="Admin password"
                     class="w-full bg-[#282a2c] border border-[#333537] rounded-lg px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
+                <p class="text-[11px] leading-snug text-[#9aa0a6]">Demo password "1212" — try the feature.</p>
                 <input id="kb-file-input" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown" class="hidden">
                 <button id="kb-upload-btn" type="button"
                     class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-full bg-[#333537] hover:bg-[#3c4043] transition-colors text-sm text-[#e3e3e3]">
@@ -252,12 +274,12 @@
             </div>
 
             <div class="flex items-center gap-3">
-                <div
+                <div id="plan-badge" title="Your plan"
                     class="hidden sm:flex items-center bg-[#1e1f20] rounded-lg px-2 py-1 text-xs font-medium text-[#e3e3e3] border border-[#333537]">
-                    PRO
+                    FREE
                 </div>
-                <!-- Profile Avatar -->
-                <div
+                <!-- Profile Avatar: logged-in user's photo, else AI -->
+                <div id="header-avatar" title="Account"
                     class="w-8 h-8 rounded-full bg-white flex items-center justify-center overflow-hidden border border-[#333537] cursor-pointer">
                     <span class="text-black font-bold text-xs">AI</span>
                 </div>
@@ -275,7 +297,7 @@
                 <div id="greeting" class="w-full flex flex-col items-start my-auto">
                     <h1 class="text-4xl sm:text-5xl font-medium mb-2 flex items-center gap-3">
                         <i class="ph-fill ph-sparkle text-[#4285f4]"></i>
-                        <span class="gradient-text">Hi Mr.</span>
+                        <span class="gradient-text" id="greeting-name">Hi there</span>
                     </h1>
                     <h2 class="text-3xl sm:text-5xl font-medium text-[#c4c7c5]">
                         Where should we start?
@@ -340,9 +362,9 @@
                         </button>
                     </div>
 
-                    <div class="flex-1 min-w-0 px-1">
+                    <div id="chat-input-wrap" class="flex-1 min-w-0 px-1">
                         <textarea id="chat-input" rows="1" placeholder="Ask about RAG, OCR, or Search..."
-                            maxlength="4000" aria-label="Chat message" class="w-full bg-transparent border-none outline-none text-[#e3e3e3] placeholder-[#c4c7c5] py-2.5 px-2 text-base"></textarea>
+                            maxlength="4000" aria-label="Chat message" class="w-full bg-transparent border-none outline-none text-[#e3e3e3] placeholder-[#c4c7c5] px-2 text-base"></textarea>
                         <div id="char-count" class="text-[10px] text-[#c4c7c5] px-2" aria-hidden="true"></div>
                         <div id="selected-file" class="hidden text-xs text-[#c4c7c5] px-2 pb-1"></div>
                     </div>
@@ -1172,7 +1194,8 @@
             const box = document.getElementById('settings-account');
             if (!box) return;
             if (typeof currentUser !== 'undefined' && currentUser) {
-                const avatarUrl = currentUser.user_metadata && currentUser.user_metadata.avatar_url;
+                const prof = userProfile();
+                const avatarUrl = prof.avatarUrl;
                 const avatar = avatarUrl
                     ? `<img src="${escapeHtml(avatarUrl)}" alt="" class="w-9 h-9 rounded-full object-cover" referrerpolicy="no-referrer">`
                     : `<span class="w-9 h-9 rounded-full bg-[#4285f4] text-white flex items-center justify-center font-semibold">${escapeHtml((currentUser.email || 'U').trim().charAt(0).toUpperCase())}</span>`;
@@ -1180,8 +1203,28 @@
                     <div class="flex items-center gap-3 mb-3">${avatar}
                         <span class="flex-1 min-w-0">
                             <span class="block truncate text-sm text-[#e3e3e3]">${escapeHtml(currentUser.email || 'Signed in')}</span>
-                            <span class="block text-[11px] text-[#9aa0a6]">Chats saved to your account</span>
+                            <span class="block text-[11px] text-[#9aa0a6]">${escapeHtml(prof.plan)} plan · Chats saved to your account</span>
                         </span>
+                    </div>
+                    <div class="space-y-2 mb-3">
+                        <p class="text-[11px] text-[#9aa0a6]">Optional profile for personalised answers. Leave blank if you prefer.</p>
+                        <input id="settings-profile-name" type="text" maxlength="60" placeholder="Name (optional)" value="${escapeHtml(prof.name)}"
+                            class="w-full bg-[#282a2c] border border-[#333537] rounded-lg px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
+                        <div class="flex gap-2">
+                            <input id="settings-profile-age" type="number" min="1" max="120" inputmode="numeric" placeholder="Age (optional)" value="${prof.age || ''}"
+                                class="flex-1 min-w-0 bg-[#282a2c] border border-[#333537] rounded-lg px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
+                            <select id="settings-profile-gender" aria-label="Gender (optional)"
+                                class="flex-1 min-w-0 bg-[#282a2c] border border-[#333537] rounded-lg px-2 py-2 text-sm text-[#e3e3e3] outline-none focus:ring-1 focus:ring-[#4285f4]">
+                                <option value="" ${prof.gender === '' ? 'selected' : ''}>Gender (optional)</option>
+                                <option value="female" ${prof.gender === 'female' ? 'selected' : ''}>Female</option>
+                                <option value="male" ${prof.gender === 'male' ? 'selected' : ''}>Male</option>
+                                <option value="other" ${prof.gender === 'other' ? 'selected' : ''}>Other</option>
+                                <option value="prefer_not_to_say" ${prof.gender === 'prefer_not_to_say' ? 'selected' : ''}>Prefer not to say</option>
+                            </select>
+                        </div>
+                        <button type="button" id="settings-profile-save"
+                            class="w-full px-3 py-2 rounded-full bg-[#4285f4] hover:bg-[#5b9bff] transition-colors text-sm font-medium text-white">Save profile</button>
+                        <p id="settings-profile-status" class="text-[11px] text-[#c4c7c5]" aria-live="polite"></p>
                     </div>
                     <button type="button" id="settings-logout-btn"
                         class="w-full px-3 py-2.5 rounded-full bg-[#333537] hover:bg-[#3c4043] transition-colors text-sm text-[#e3e3e3]">Log out</button>`;
@@ -1189,6 +1232,26 @@
                     clearKbAdminPassword();
                     if (typeof supabaseClient !== 'undefined' && supabaseClient) await supabaseClient.auth.signOut();
                     closeSettings();
+                });
+                document.getElementById('settings-profile-save').addEventListener('click', async () => {
+                    const status = document.getElementById('settings-profile-status');
+                    const ageRaw = document.getElementById('settings-profile-age').value.trim();
+                    const age = ageRaw ? parseInt(ageRaw, 10) : null;
+                    if (ageRaw && (!Number.isFinite(age) || age < 1 || age > 120)) {
+                        status.textContent = 'Age must be between 1 and 120, or left blank.';
+                        return;
+                    }
+                    const data = {
+                        name: document.getElementById('settings-profile-name').value.trim().slice(0, 60),
+                        age: age,
+                        gender: document.getElementById('settings-profile-gender').value
+                    };
+                    status.textContent = 'Saving…';
+                    const { data: updated, error } = await supabaseClient.auth.updateUser({ data });
+                    if (error) { status.textContent = friendlyAuthError(error); return; }
+                    if (updated && updated.user) currentUser = updated.user;
+                    renderIdentity();
+                    status.textContent = 'Profile saved.';
                 });
             } else {
                 box.innerHTML = `
@@ -1399,7 +1462,57 @@
             authStatusEl.textContent = text || '';
             authStatusEl.className = 'text-[11px] ' + (isError ? 'text-red-400' : 'text-[#c4c7c5]');
         }
+        // ---- Optional user profile (name/age/gender/plan) ----
+        // Stored in Supabase user_metadata at sign up, editable in
+        // Settings. Only the signed-in user's own profile is ever
+        // sent to /chat, for personalised answers. All optional.
+        function userProfile() {
+            const m = (currentUser && currentUser.user_metadata) || {};
+            const age = parseInt(m.age, 10);
+            return {
+                name: String(m.name || m.full_name || '').trim().slice(0, 60),
+                age: (Number.isFinite(age) && age >= 1 && age <= 120) ? age : null,
+                gender: ['female','male','other','prefer_not_to_say'].includes(m.gender) ? m.gender : '',
+                plan: String(m.plan || '').trim().toLowerCase() === 'pro' ? 'Pro' : 'Free',
+                avatarUrl: String(m.avatar_url || m.picture || '').trim()
+            };
+        }
+        function displayName() {
+            if (!currentUser) return '';
+            const prof = userProfile();
+            if (prof.name) return prof.name.split(/\s+/)[0];
+            const prefix = String(currentUser.email || '').split('@')[0].replace(/[._-]+/g, ' ').trim();
+            return prefix ? prefix.split(/\s+/)[0].replace(/^./, c => c.toUpperCase()) : '';
+        }
+        function renderIdentity() {
+            const prof = userProfile();
+            const name = displayName();
+            const greet = document.getElementById('greeting-name');
+            if (greet) greet.textContent = currentUser && name ? `Hi ${name}` : 'Hi there';
+            const badge = document.getElementById('plan-badge');
+            if (badge) badge.textContent = currentUser ? prof.plan.toUpperCase() : 'FREE';
+            const headerAvatar = document.getElementById('header-avatar');
+            if (headerAvatar) {
+                if (currentUser && prof.avatarUrl) {
+                    headerAvatar.innerHTML = `<img src="${escapeHtml(prof.avatarUrl)}" alt="" class="w-full h-full object-cover" referrerpolicy="no-referrer">`;
+                } else if (currentUser && name) {
+                    headerAvatar.innerHTML = `<span class="text-black font-bold text-xs">${escapeHtml(name.charAt(0).toUpperCase())}</span>`;
+                } else {
+                    headerAvatar.innerHTML = '<span class="text-black font-bold text-xs">AI</span>';
+                }
+            }
+        }
+        function profileForChat() {
+            if (!currentUser) return null;
+            const prof = userProfile();
+            const out = {};
+            if (prof.name) out.name = prof.name;
+            if (prof.age) out.age = prof.age;
+            if (prof.gender) out.gender = prof.gender;
+            return Object.keys(out).length ? out : null;
+        }
         function renderAuthState() {
+            renderIdentity();
             renderSettingsAccount();
             const out = document.getElementById('auth-logged-out');
             const inn = document.getElementById('auth-logged-in');
@@ -1407,9 +1520,9 @@
                 out.classList.add('hidden'); inn.classList.remove('hidden');
                 document.getElementById('user-email').textContent = currentUser.email || 'Signed in';
                 const avatar = document.getElementById('user-avatar');
-                const avatarUrl = currentUser.user_metadata && currentUser.user_metadata.avatar_url;
+                const avatarUrl = userProfile().avatarUrl;
                 if (avatarUrl) avatar.innerHTML = `<img src="${escapeHtml(avatarUrl)}" alt="" class="w-full h-full object-cover" referrerpolicy="no-referrer">`;
-                else avatar.textContent = (currentUser.email || 'U').trim().charAt(0).toUpperCase();
+                else avatar.textContent = (displayName() || currentUser.email || 'U').trim().charAt(0).toUpperCase();
             } else {
                 out.classList.remove('hidden'); inn.classList.add('hidden');
                 document.getElementById('chat-list').innerHTML =
@@ -1561,9 +1674,22 @@
         });
         document.getElementById('auth-signup-btn').addEventListener('click', () => {
             if (!supabaseClient) { authSetStatus('Login is not set up yet (Supabase config missing).', true); return; }
+            const ageRaw = document.getElementById('auth-age').value.trim();
+            const age = ageRaw ? parseInt(ageRaw, 10) : null;
+            if (ageRaw && (!Number.isFinite(age) || age < 1 || age > 120)) {
+                authSetStatus('Age must be between 1 and 120, or left blank.', true);
+                return;
+            }
+            const profileData = {};
+            const profileName = document.getElementById('auth-name').value.trim().slice(0, 60);
+            const profileGender = document.getElementById('auth-gender').value;
+            if (profileName) profileData.name = profileName;
+            if (age) profileData.age = age;
+            if (profileGender) profileData.gender = profileGender;
             handleAuthResult(supabaseClient.auth.signUp({
                 email: document.getElementById('auth-email').value.trim(),
-                password: document.getElementById('auth-password').value
+                password: document.getElementById('auth-password').value,
+                options: { data: profileData }
             }), 'Account created.');
         });
         document.getElementById('auth-google-btn').addEventListener('click', async () => {
@@ -1787,6 +1913,8 @@
             const maxH=120; // ~4 lines at 1.5 line-height + padding
             el.style.height=Math.min(el.scrollHeight,maxH)+'px';
             el.style.overflowY=el.scrollHeight>maxH?'auto':'hidden';
+            const wrap=document.getElementById('chat-input-wrap');
+            if(wrap) wrap.classList.toggle('multiline', el.scrollHeight>52);
         }
         document.getElementById('chat-input').addEventListener('keydown',(e)=>{
             if(e.key==='Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); sendMessage(); }
@@ -1796,7 +1924,7 @@
             clearTimeout(_inputTimer);
             _inputTimer=setTimeout(()=>{ const n=e.target.value.length;
                 document.getElementById('send-btn').classList.toggle('is-ready', n>0||!!selectedImageBase64||!!selectedDocumentBase64);
-                document.getElementById('char-count').textContent = n>3500 ? `${n}/4000` : '';
+                const cc=document.getElementById('char-count'); cc.textContent = n>3500 ? `${n}/4000` : ''; cc.classList.toggle('show', n>3500);
             },120);
         });
         function shakeInput(){ const sh=document.getElementById('input-shell'); if(!sh||reducedMotion) return; sh.classList.remove('shake'); void sh.offsetWidth; sh.classList.add('shake'); }
@@ -1877,6 +2005,7 @@
                         message: userVisibleMessage,
                         session_id: chatSessionId,
                         history: priorHistory,
+                        profile: profileForChat(), // own optional profile only
                         mode: selectedProMode, // fast | think | pro (selector)
                         tools: [...selectedTools], // tool names only; backend adds instructions
                         user_location_primary: detectedLocationPrimary,
@@ -1921,7 +2050,7 @@
                 `;
             } finally {
                 isSending=false; sendBtn.classList.remove('is-sending','is-ready'); sendBtn.removeAttribute('aria-busy');
-                document.getElementById('char-count').textContent='';
+                { const cc=document.getElementById('char-count'); cc.textContent=''; cc.classList.remove('show'); }
             }
             scrollChat(true);
         }

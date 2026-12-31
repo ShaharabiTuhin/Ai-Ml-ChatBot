@@ -612,6 +612,7 @@ def build_context_prompt(
     conversation_history: str = "",
     location_context: str = "",
     tools=None,
+    profile_context: str = "",
 ) -> str:
     instructions = [
         f"Today's date is {datetime.now().strftime('%d %B %Y')}. Your training knowledge may be outdated: never present past office holders, prices or events as current facts. If asked about current affairs without web context, say your information may be out of date.",
@@ -648,6 +649,9 @@ def build_context_prompt(
     if location_context:
         sections.append(f"User location context:\n{location_context}")
 
+    if profile_context:
+        sections.append(f"User profile context (optional, shared by the user for personalised answers):\n{profile_context}")
+
     if rag_context and rag_context != "Vector database is not initialized.":
         sections.append(f"RAG context:\n{rag_context}")
 
@@ -658,7 +662,7 @@ def build_context_prompt(
     return "\n\n".join(sections)
 
 
-def build_pdf_prompt(message: str, pdf_text: str, conversation_history: str = "", rag_context: str = "", tools=None) -> str:
+def build_pdf_prompt(message: str, pdf_text: str, conversation_history: str = "", rag_context: str = "", tools=None, profile_context: str = "") -> str:
     instructions = [
         "You are a helpful AI assistant.",
         "The user uploaded a PDF. Use the extracted PDF text as the primary source.",
@@ -672,6 +676,9 @@ def build_pdf_prompt(message: str, pdf_text: str, conversation_history: str = ""
 
     if conversation_history:
         sections.append(f"Recent conversation context:\n{conversation_history}")
+
+    if profile_context:
+        sections.append(f"User profile context (optional, shared by the user for personalised answers):\n{profile_context}")
 
     if rag_context and rag_context != "Vector database is not initialized.":
         sections.append(f"RAG context:\n{rag_context}")
@@ -1729,7 +1736,7 @@ def local_ocr_extract_text(image_bytes: bytes) -> str:
 
 
 @traceable(name="text_chat_chain", run_type="chain")
-def do_text_chat(message: str, session_id: str, mode: Optional[str] = None, tools=None) -> str:
+def do_text_chat(message: str, session_id: str, mode: Optional[str] = None, tools=None, profile_context: str = "") -> str:
     """Text-only path: Groq + RAG + optional web search (with page scraping + references)."""
     use_search = should_use_search(message) or "internet_search" in normalize_tools(tools)
     if use_search:
@@ -1746,6 +1753,7 @@ def do_text_chat(message: str, session_id: str, mode: Optional[str] = None, tool
         has_image=False,
         conversation_history=format_chat_history(history),
         tools=tools,
+        profile_context=profile_context,
     )
     if route.mode == "think":
         prompt += THINK_INSTRUCTION
@@ -1754,7 +1762,7 @@ def do_text_chat(message: str, session_id: str, mode: Optional[str] = None, tool
 
 
 @traceable(name="image_chat_chain", run_type="chain")
-def do_image_chat(message: str, image_base64: str, image_mime_type: str, session_id: str, mode: Optional[str] = None, tools=None, prior_history=None) -> str:
+def do_image_chat(message: str, image_base64: str, image_mime_type: str, session_id: str, mode: Optional[str] = None, tools=None, prior_history=None, profile_context: str = "") -> str:
     """Image path: Gemini Vision first, then local OCR fallback when Gemini fails."""
     image_bytes = validate_and_decode_image(image_base64, image_mime_type)
     rag_context = get_rag_response(message)
@@ -1766,6 +1774,7 @@ def do_image_chat(message: str, image_base64: str, image_mime_type: str, session
         has_image=True,
         conversation_history=format_chat_history(history),
         tools=tools,
+        profile_context=profile_context,
     )
     content = [
         {"type": "text", "text": prompt},
@@ -1815,7 +1824,7 @@ def do_image_chat(message: str, image_base64: str, image_mime_type: str, session
 
 
 @traceable(name="pdf_chat_chain", run_type="chain")
-def do_pdf_chat(message: str, document_base64: str, document_mime_type: str, session_id: str, mode: Optional[str] = None, tools=None, prior_history=None) -> str:
+def do_pdf_chat(message: str, document_base64: str, document_mime_type: str, session_id: str, mode: Optional[str] = None, tools=None, prior_history=None, profile_context: str = "") -> str:
     document_bytes = validate_and_decode_pdf(document_base64, document_mime_type)
     extracted_text = extract_pdf_text(document_bytes)
     if not extracted_text:
@@ -1829,6 +1838,7 @@ def do_pdf_chat(message: str, document_base64: str, document_mime_type: str, ses
         conversation_history=format_chat_history(history),
         rag_context=rag_context,
         tools=tools,
+        profile_context=profile_context,
     )
 
     route = choose_route(message, has_pdf=True, mode=mode)
@@ -1859,6 +1869,14 @@ class HistoryItem(BaseModel):
     content: str = ""
 
 
+class UserProfile(BaseModel):
+    # Optional profile the signed-in user chose to share (sign-up /
+    # Settings). Sanitised server-side; never required.
+    name: Optional[str] = None
+    age: Optional[int] = None
+    gender: Optional[str] = None
+
+
 class ChatMessage(BaseModel):
     message: str = ""
     session_id: Optional[str] = None
@@ -1881,6 +1899,7 @@ class ChatMessage(BaseModel):
     # reopened old chat continues with context (the backend history
     # store is ephemeral on Vercel). Sanitised/capped server-side.
     history: Optional[List[HistoryItem]] = None
+    profile: Optional[UserProfile] = None
 
 
 def sanitize_client_history(items) -> list[tuple[str, str]]:
@@ -1894,6 +1913,28 @@ def sanitize_client_history(items) -> list[tuple[str, str]]:
         if role in ("user", "assistant") and content:
             out.append((role, content))
     return out
+
+
+def sanitize_user_profile(profile) -> str:
+    """Clean the optional frontend-supplied profile into a short
+    prompt context. Name: letters/spaces only, capped; age: 1-120;
+    gender: fixed allow-list. Anything else is dropped, never
+    trusted as instructions."""
+    if not profile:
+        return ""
+    parts = []
+    name = re.sub(r"[^A-Za-z .'-]", "", str(getattr(profile, "name", "") or "")).strip()[:60]
+    if name:
+        parts.append(f"Name: {name}")
+    age = getattr(profile, "age", None)
+    if isinstance(age, int) and 1 <= age <= 120:
+        parts.append(f"Age: {age}")
+    gender = str(getattr(profile, "gender", "") or "").strip().lower()
+    if gender in ("female", "male", "other"):
+        parts.append(f"Gender: {gender}")
+    if not parts:
+        return ""
+    return "\n".join(parts) + "\nUse this only to personalise tone/examples where relevant; do not mention it unnecessarily."
 
 
 def build_location_context(chat: ChatMessage) -> str:
@@ -1926,7 +1967,7 @@ def get_location_response(chat: ChatMessage) -> Optional[str]:
 
 
 @traceable(name="text_chat_with_context_chain", run_type="chain")
-def do_text_chat_with_context(message: str, session_id: str, location_context: str = "", mode: Optional[str] = None, tools=None, prior_history=None) -> str:
+def do_text_chat_with_context(message: str, session_id: str, location_context: str = "", mode: Optional[str] = None, tools=None, prior_history=None, profile_context: str = "") -> str:
     selected_tools = normalize_tools(tools)
     use_search = should_use_search(message) or "internet_search" in selected_tools
     if use_search:
@@ -1948,7 +1989,7 @@ def do_text_chat_with_context(message: str, session_id: str, location_context: s
     # us, so history[-1] is this question itself, not prior context.
     # Personal/time-sensitive/weather/etc. are rejected inside the cache.)
     prior_history = history[:-1] if history and history[-1][0] == "user" else history
-    cache_eligible = not prior_history and not location_context and not selected_tools
+    cache_eligible = not prior_history and not location_context and not selected_tools and not profile_context
     if cache_eligible:
         cached = answer_cache.get(message, mode=mode)
         if cached is not None:
@@ -1970,6 +2011,7 @@ def do_text_chat_with_context(message: str, session_id: str, location_context: s
         conversation_history=format_chat_history(history),
         location_context=location_context,
         tools=selected_tools,
+        profile_context=profile_context,
     )
     if route.mode == "think":
         prompt += THINK_INSTRUCTION
@@ -2008,6 +2050,7 @@ async def chat_endpoint(chat: ChatMessage):
 
     save_chat_message(session_id, "user", user_content)
     prior_history = sanitize_client_history(chat.history)
+    profile_context = sanitize_user_profile(chat.profile)
     _last_layer_meta.clear()
 
     try:
@@ -2037,11 +2080,11 @@ async def chat_endpoint(chat: ChatMessage):
                 return {"response": weather_response, "session_id": session_id}
 
         if chat.document_base64 and chat.document_mime_type:
-            response_text = do_pdf_chat(enriched_message, chat.document_base64, chat.document_mime_type, session_id, mode=chat.mode, tools=selected_tools, prior_history=prior_history)
+            response_text = do_pdf_chat(enriched_message, chat.document_base64, chat.document_mime_type, session_id, mode=chat.mode, tools=selected_tools, prior_history=prior_history, profile_context=profile_context)
         elif chat.image_base64 and chat.image_mime_type:
-            response_text = do_image_chat(enriched_message, chat.image_base64, chat.image_mime_type, session_id, mode=chat.mode, tools=selected_tools, prior_history=prior_history)
+            response_text = do_image_chat(enriched_message, chat.image_base64, chat.image_mime_type, session_id, mode=chat.mode, tools=selected_tools, prior_history=prior_history, profile_context=profile_context)
         else:
-            response_text = do_text_chat_with_context(enriched_message, session_id, location_context, mode=chat.mode, tools=selected_tools, prior_history=prior_history)
+            response_text = do_text_chat_with_context(enriched_message, session_id, location_context, mode=chat.mode, tools=selected_tools, prior_history=prior_history, profile_context=profile_context)
 
         save_chat_message(session_id, "assistant", response_text)
         payload = {"response": response_text, "session_id": session_id}

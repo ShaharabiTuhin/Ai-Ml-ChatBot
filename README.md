@@ -377,3 +377,29 @@ missing fitting layers in `Backend/ai_layers.py` (pure stdlib):
   re-enter it after a refresh or logout.
 - Evals: +2 source cases (clear-on-load/logout present, no
   storage of the KB password).
+
+### 2026-12-31 — Personal profile, plan badge, centred input, demo note
+- Greeting shows the signed-in user's first name (profile name, else
+  Google name, else email prefix); guests see "Hi there" (no "Hi Mr.").
+- Top-right badge shows the user's plan, Free by default (Pro only if
+  `plan: "pro"` is set in the user's Supabase metadata); the avatar
+  circle shows the signed-in user's photo (Google avatar), else their
+  initial, else "AI" for guests.
+- Sign up takes optional name / age / gender (never mandatory),
+  stored in Supabase `user_metadata`; editable later in Settings ->
+  Account -> Save profile. Only the signed-in user's own profile is
+  sent to `/chat`; the backend sanitises it (name capped/letters only,
+  age 1-120, gender allow-list) and adds it as prompt context for
+  personalised answers across text/PDF/image paths. Answer cache is
+  off whenever a profile is present.
+- Chat input text is vertically centred for a single line (wrapper
+  centres itself; char counter no longer reserves height); multiline
+  still grows to 3-4 lines, then scrolls internally.
+- Knowledge Base sidebar shows the demo note under the admin
+  password field: Demo password "1212" — try the feature. (Owner
+  explicitly wants this public for the demo project; set
+  `KB_ADMIN_PASSWORD=1212` in Vercel for it to work, or change both
+  together.)
+- Evals: +5 source cases (identity/greeting/plan/avatar, no "Hi Mr.",
+  optional profile sign-up/Settings, backend profile sanitize +
+  cache-off, centred input + demo note).
