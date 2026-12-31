@@ -31,6 +31,7 @@ try:
         answer_cache,
         check_output,
         choose_route,
+        classify_auto_tool,
         clean_model_name,
         strong_model,
         normalize_mode,
@@ -47,6 +48,7 @@ except ImportError:  # when imported as Backend.main
         answer_cache,
         check_output,
         choose_route,
+        classify_auto_tool,
         clean_model_name,
         strong_model,
         normalize_mode,
@@ -309,6 +311,18 @@ def get_kb_context(query: str) -> str:
     except Exception as exc:
         logger.warning("Knowledge Base retrieval failed: %s", exc)
         return ""
+
+
+def kb_top_score(query: str) -> float:
+    """Best Knowledge Base chunk score for auto-RAG routing (0 = none)."""
+    try:
+        if not kb_store.document_count():
+            return 0.0
+        results = kb_store.search(query, k=1)
+        return float(results[0][2]) if results else 0.0
+    except Exception as exc:
+        logger.warning("Knowledge Base relevance check failed: %s", exc)
+        return 0.0
 
 
 @traceable(name="rag_retrieval", run_type="retriever")
@@ -1738,13 +1752,14 @@ def local_ocr_extract_text(image_bytes: bytes) -> str:
 @traceable(name="text_chat_chain", run_type="chain")
 def do_text_chat(message: str, session_id: str, mode: Optional[str] = None, tools=None, profile_context: str = "") -> str:
     """Text-only path: Groq + RAG + optional web search (with page scraping + references)."""
-    use_search = should_use_search(message) or "internet_search" in normalize_tools(tools)
+    use_search = "internet_search" in normalize_tools(tools)
     if use_search:
         return check_output(run_full_web_search_chain(message, mode=mode, tools=tools))
 
     rag_context = get_rag_response(message) or get_text_fallback_response()
     history = get_recent_chat_history(session_id, limit=12)
-    route = choose_route(message, rag_context_chars=len(rag_context or ""), mode=mode)
+    route = choose_route(message, rag_context_chars=len(rag_context or ""), mode=mode,
+                         auto_tool="vector_db" if "vector_db" in normalize_tools(tools) else None)
     logger.info("router mode=%s route=%s model=%s reason=%s", route.mode, route.name, route.model, route.reason)
     prompt = build_context_prompt(
         message,
@@ -1969,7 +1984,10 @@ def get_location_response(chat: ChatMessage) -> Optional[str]:
 @traceable(name="text_chat_with_context_chain", run_type="chain")
 def do_text_chat_with_context(message: str, session_id: str, location_context: str = "", mode: Optional[str] = None, tools=None, prior_history=None, profile_context: str = "") -> str:
     selected_tools = normalize_tools(tools)
-    use_search = should_use_search(message) or "internet_search" in selected_tools
+    # Auto/manual tool decision is made in the endpoint (classify_auto_tool);
+    # search runs only when Deep Search is the effective tool, so personal
+    # questions are never auto-searched by broad keywords.
+    use_search = "internet_search" in selected_tools
     if use_search:
         route = choose_route(message, use_search=True, mode=mode)
         _last_layer_meta.update({"cache": "bypass", "mode": route.mode,
@@ -1997,7 +2015,8 @@ def do_text_chat_with_context(message: str, session_id: str, location_context: s
             return cached
 
     rag_context = get_rag_response(message) or get_text_fallback_response()
-    route = choose_route(message, rag_context_chars=len(rag_context or ""), mode=mode)
+    route = choose_route(message, rag_context_chars=len(rag_context or ""), mode=mode,
+                         auto_tool="vector_db" if "vector_db" in selected_tools else None)
     _last_layer_meta.update({"cache": "miss" if cache_eligible else "bypass",
                              "mode": route.mode,
                              "route": route.name, "model": route.model,
@@ -2052,46 +2071,74 @@ async def chat_endpoint(chat: ChatMessage):
     prior_history = sanitize_client_history(chat.history)
     profile_context = sanitize_user_profile(chat.profile)
     _last_layer_meta.clear()
+    # Auto tool + model routing: manual chips override; otherwise the
+    # deterministic classifier picks OCR (image), RAG (document/profile/
+    # KB match) or Deep Search (recent/explicit search) from the prompt.
+    auto_decision = classify_auto_tool(
+        message,
+        has_image=bool(chat.image_base64),
+        has_document=bool(chat.document_base64),
+        has_profile=bool(profile_context),
+        kb_top_score=kb_top_score(message) if not selected_tools
+        and not chat.image_base64 and not chat.document_base64 else 0.0,
+        manual_tools=selected_tools,
+    )
+    effective_tools = selected_tools or (
+        [auto_decision.tool] if auto_decision.tool else []
+    )
+    auto_meta = {
+        "auto_tool": auto_decision.tool if auto_decision.source == "auto" else None,
+        "tool_source": auto_decision.source,
+        "auto_reason": auto_decision.reason,
+    }
+    logger.info("auto_tool=%s source=%s reason=%s",
+                auto_meta["auto_tool"], auto_decision.source, auto_decision.reason)
 
     try:
-        tool_forced = any(t in selected_tools for t in
+        tool_forced = any(t in effective_tools for t in
                           ("internet_search", "vector_db", "langsmith_review"))
         location_response = None if tool_forced else get_location_response(chat)
         if location_response:
             save_chat_message(session_id, "assistant", location_response)
-            return {"response": location_response, "session_id": session_id}
+            return {"response": location_response, "session_id": session_id, "meta": dict(auto_meta)}
 
         if not tool_forced and is_time_request(enriched_message):
             time_response = get_current_time_response(chat, enriched_message)
             if time_response:
                 save_chat_message(session_id, "assistant", time_response)
-                return {"response": time_response, "session_id": session_id}
+                return {"response": time_response, "session_id": session_id, "meta": dict(auto_meta)}
 
         if not tool_forced and is_sehri_request(enriched_message):
             sehri_response = get_sehri_response(chat)
             if sehri_response:
                 save_chat_message(session_id, "assistant", sehri_response)
-                return {"response": sehri_response, "session_id": session_id}
+                return {"response": sehri_response, "session_id": session_id, "meta": dict(auto_meta)}
 
         if not tool_forced and is_weather_request(enriched_message):
             weather_response = get_weather_response(chat)
             if weather_response:
                 save_chat_message(session_id, "assistant", weather_response)
-                return {"response": weather_response, "session_id": session_id}
+                return {"response": weather_response, "session_id": session_id, "meta": dict(auto_meta)}
 
         if chat.document_base64 and chat.document_mime_type:
-            response_text = do_pdf_chat(enriched_message, chat.document_base64, chat.document_mime_type, session_id, mode=chat.mode, tools=selected_tools, prior_history=prior_history, profile_context=profile_context)
+            response_text = do_pdf_chat(enriched_message, chat.document_base64, chat.document_mime_type, session_id, mode=chat.mode, tools=effective_tools, prior_history=prior_history, profile_context=profile_context)
         elif chat.image_base64 and chat.image_mime_type:
-            response_text = do_image_chat(enriched_message, chat.image_base64, chat.image_mime_type, session_id, mode=chat.mode, tools=selected_tools, prior_history=prior_history, profile_context=profile_context)
+            response_text = do_image_chat(enriched_message, chat.image_base64, chat.image_mime_type, session_id, mode=chat.mode, tools=effective_tools, prior_history=prior_history, profile_context=profile_context)
         else:
-            response_text = do_text_chat_with_context(enriched_message, session_id, location_context, mode=chat.mode, tools=selected_tools, prior_history=prior_history, profile_context=profile_context)
+            response_text = do_text_chat_with_context(enriched_message, session_id, location_context, mode=chat.mode, tools=effective_tools, prior_history=prior_history, profile_context=profile_context)
 
         save_chat_message(session_id, "assistant", response_text)
         payload = {"response": response_text, "session_id": session_id}
+        _last_layer_meta.update(auto_meta)
+        if effective_tools:
+            _last_layer_meta["tools"] = effective_tools
         if selected_tools:
-            _last_layer_meta["tools"] = selected_tools
-        if _last_layer_meta:
-            payload["meta"] = dict(_last_layer_meta)
+            _last_layer_meta["manual_tools"] = selected_tools
+        if auto_meta["auto_tool"] and _last_layer_meta.get("reason"):
+            _last_layer_meta["reason"] = (
+                auto_decision.reason + " | " + _last_layer_meta["reason"]
+            )
+        payload["meta"] = dict(_last_layer_meta)
         return payload
     except RuntimeError as e:
         return build_error_payload("runtime_error", str(e))

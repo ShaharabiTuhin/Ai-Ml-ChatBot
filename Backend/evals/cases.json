@@ -870,6 +870,133 @@
       "needles": [
         "Research Assistant"
       ]
+    },
+    {
+      "id": "auto-tool-image-ocr",
+      "type": "auto_tool",
+      "question": "read this",
+      "has_image": true,
+      "expect_tool": "ocr",
+      "expect_source": "auto"
+    },
+    {
+      "id": "auto-tool-document-rag",
+      "type": "auto_tool",
+      "question": "summarize it",
+      "has_document": true,
+      "expect_tool": "vector_db",
+      "expect_source": "auto"
+    },
+    {
+      "id": "auto-tool-recent-search",
+      "type": "auto_tool",
+      "question": "latest news about Bangladesh today",
+      "expect_tool": "internet_search",
+      "expect_source": "auto"
+    },
+    {
+      "id": "auto-tool-explicit-search-bangla",
+      "type": "auto_tool",
+      "question": "eta search kore dao",
+      "expect_tool": "internet_search",
+      "expect_source": "auto"
+    },
+    {
+      "id": "auto-tool-cv-rag",
+      "type": "auto_tool",
+      "question": "amar cv theke amar skills bolo",
+      "expect_tool": "vector_db",
+      "expect_source": "auto"
+    },
+    {
+      "id": "auto-tool-profile-rag",
+      "type": "auto_tool",
+      "question": "recommend a study plan for me",
+      "has_profile": true,
+      "expect_tool": "vector_db",
+      "expect_source": "auto"
+    },
+    {
+      "id": "auto-tool-kb-match-rag",
+      "type": "auto_tool",
+      "question": "what is the refund rule",
+      "kb_top_score": 0.4,
+      "expect_tool": "vector_db",
+      "expect_source": "auto"
+    },
+    {
+      "id": "auto-tool-personal-not-searched",
+      "type": "auto_tool",
+      "question": "what is my latest project status",
+      "expect_tool": null,
+      "expect_source": "none"
+    },
+    {
+      "id": "auto-tool-weather-dedicated",
+      "type": "auto_tool",
+      "question": "what is the weather today",
+      "expect_tool": null,
+      "expect_source": "none"
+    },
+    {
+      "id": "auto-tool-normal-chat",
+      "type": "auto_tool",
+      "question": "what is machine learning",
+      "expect_tool": null,
+      "expect_source": "none"
+    },
+    {
+      "id": "auto-tool-manual-override",
+      "type": "auto_tool",
+      "question": "latest news today",
+      "manual_tools": [
+        "vector_db"
+      ],
+      "expect_tool": "vector_db",
+      "expect_source": "manual"
+    },
+    {
+      "id": "frontend-auto-tool-badge",
+      "type": "source_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "showAutoTool",
+        "Auto: ",
+        "auto-flash",
+        "Auto tool + model routing"
+      ]
+    },
+    {
+      "id": "backend-auto-tool-meta",
+      "type": "source_contains",
+      "file": "../main.py",
+      "needles": [
+        "classify_auto_tool",
+        "auto_tool",
+        "tool_source",
+        "effective_tools"
+      ]
+    },
+    {
+      "id": "frontend-developer-info-settings",
+      "type": "source_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "Gazi Shaharabi Anwar Tuhin",
+        "AI Engineer",
+        "https://www.stuhin.tech/",
+        "https://github.com/ShaharabiTuhin",
+        "https://www.linkedin.com/in/shaharabi/"
+      ]
+    },
+    {
+      "id": "frontend-no-project-help",
+      "type": "source_not_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "Project Help",
+        "handleSidebarFeature('help')"
+      ]
     }
   ],
   "description": "Fixed eval set for Ai-Ml-ChatBot layers (cache, router, guardrails, detectors). Offline checks need no API keys. Live checks (--live) post the question to a running backend and check the answer text."

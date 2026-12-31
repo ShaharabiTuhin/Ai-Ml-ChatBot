@@ -435,3 +435,33 @@ missing fitting layers in `Backend/ai_layers.py` (pure stdlib):
 - Evals: +6 source cases (floating auth modal, Gmail-only, sidebar
   toggle, micro-interactions/debounce, glass UI + rename, no old
   title).
+
+### 2026-12-31 — Auto tool + model routing
+- Deterministic backend classifier (`classify_auto_tool` in
+  `Backend/ai_layers.py`, no extra LLM cost) picks the tool from the
+  prompt: image attached -> OCR/vision model; document attached ->
+  RAG/document path; explicit search or recent/current questions
+  (EN + roman Bangla + Bangla script keywords) -> Deep Search with
+  strong-model synthesis; document/policy/CV questions, personalised
+  profile questions, or a strong Knowledge Base chunk match -> RAG.
+- Manual tool chips always override auto. Fast/Think/Pro still
+  controls the text model; vision uses the vision model. Personal
+  questions are never auto-searched, and time/weather/sehri/location
+  keep their dedicated local answers.
+- Response `meta` now carries `auto_tool`, `tool_source`
+  (auto/manual/none), `auto_reason`, the model actually used and the
+  combined reason. Frontend shows a small "Auto: <tool>" badge under
+  the answer and briefly highlights the matching chip, without
+  touching the input box or manual selection. Settings -> Project
+  Features lists the new routing.
+- Cache rules unchanged: search/OCR/RAG-personal answers are never
+  cached (effective tools disable cache eligibility).
+- Evals: +13 cases (each auto route, manual override, personal guard,
+  dedicated-tool guard, frontend badge, backend meta) — 98 passed,
+  0 failed, 4 live skipped (102 cases).
+
+### 2026-12-31 — Developer info, Project Help removed
+- Project Help sidebar entry/section removed entirely.
+- Settings modal ends with a Developer section: Gazi Shaharabi Anwar
+  Tuhin, AI Engineer, with Portfolio / GitHub / LinkedIn links
+  (new tab; no phone/email shown).

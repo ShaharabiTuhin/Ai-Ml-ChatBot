@@ -363,6 +363,115 @@ def tool_instructions(tools) -> list:
     return [TOOL_INSTRUCTIONS[tool] for tool in normalize_tools(tools)]
 
 
+# ---------------------------------------------------------------------------
+# Auto tool selection: deterministic classifier (no extra LLM cost).
+# Manual chip selection always overrides. Attachments decide first
+# (image -> OCR/vision, document -> RAG/document path), then explicit
+# search, then document/profile/KB questions -> RAG, then recent/current
+# questions -> Deep Search. Personal questions are never auto-searched.
+# ---------------------------------------------------------------------------
+
+@dataclass
+class AutoToolDecision:
+    tool: Optional[str]      # canonical tool name or None
+    source: str              # "auto" | "manual" | "none"
+    reason: str
+
+
+_EXPLICIT_SEARCH = [
+    "search the web", "search web", "search online", "deep search",
+    "look up", "google it", "google kore", "search koro", "search kore",
+    "khuje dao", "khujo", "সার্চ কর", "খুঁজে দাও", "গুগল কর",
+    "internet search", "web search",
+]
+_RECENT_MARKERS = [
+    "latest", "recent", "news", "current", "right now", "this week",
+    "this month", "update on", "updates on", "price of", "stock price",
+    "exchange rate", "live score", "match result", "who won",
+    "ajker", "sorboshesh", "samprotik", "khobor", "bortoman", "dam koto",
+    "আজকের", "সর্বশেষ", "সাম্প্রতিক", "খবর", "বর্তমান", "দাম কত",
+    "এখনকার", "হালনাগাদ",
+]
+_RAG_MARKERS = [
+    "knowledge base", "uploaded document", "uploaded file", "my document",
+    "the document", "this document", "according to the document",
+    "according to the policy", "policy document", "from the document",
+    "from my cv", "my cv", "my resume", "amar cv", "amar document",
+    "আমার সিভি", "আমার ডকুমেন্ট", "ডকুমেন্ট অনুযায়ী", "পলিসি অনুযায়ী",
+    "আপলোড করা", "নথি অনুযায়ী",
+]
+_PROFILE_MARKERS = [
+    "for me", "personalised", "personalized", "my profile",
+    "amar jonno", "amar profile", "আমার জন্য", "আমার প্রোফাইল",
+    "recommend for me", "suggest for me", "plan for me",
+]
+_PERSONAL_GUARD = re.compile(
+    r"\b(my|mine|amar)\b|আমার|আমি|আমাকে", re.IGNORECASE
+)
+
+# KB top-chunk TF-IDF score at/above this counts as a strong match worth
+# routing to RAG even without document keywords in the question.
+KB_RELEVANCE_THRESHOLD = 0.25
+
+
+def classify_auto_tool(
+    message: str,
+    *,
+    has_image: bool = False,
+    has_document: bool = False,
+    has_profile: bool = False,
+    kb_top_score: float = 0.0,
+    manual_tools=None,
+) -> AutoToolDecision:
+    """Pick the tool for this prompt. Pure + offline-testable."""
+    manual = normalize_tools(manual_tools)
+    if manual:
+        return AutoToolDecision(manual[0], "manual",
+                                "manual tool selection overrides auto")
+    if has_image:
+        return AutoToolDecision("ocr", "auto",
+                                "image attached -> OCR/vision model")
+    if has_document:
+        return AutoToolDecision("vector_db", "auto",
+                                "document attached -> RAG/document path")
+    text = (message or "").strip()
+    lowered = text.lower()
+    if not text:
+        return AutoToolDecision(None, "none", "empty prompt")
+    # Dedicated local tools (time/weather/sehri/location) answer these
+    # directly; never send them to web search unless explicitly asked.
+    dedicated = (
+        is_time_request(text) or is_weather_request(text)
+        or is_sehri_request(text) or is_location_request(text)
+    )
+    if any(marker in lowered for marker in _EXPLICIT_SEARCH):
+        return AutoToolDecision("internet_search", "auto",
+                                "explicit search request -> Deep Search")
+    if any(marker in lowered for marker in _RAG_MARKERS):
+        return AutoToolDecision("vector_db", "auto",
+                                "document/policy/CV question -> RAG")
+    if has_profile and any(marker in lowered for marker in _PROFILE_MARKERS):
+        return AutoToolDecision("vector_db", "auto",
+                                "personalised question with profile -> RAG")
+    if dedicated:
+        return AutoToolDecision(None, "none",
+                                "dedicated local tool (time/weather/sehri/location)")
+    if any(marker in lowered for marker in _RECENT_MARKERS):
+        if _PERSONAL_GUARD.search(text):
+            # "my latest project" is personal, not a web-search request.
+            if has_profile:
+                return AutoToolDecision("vector_db", "auto",
+                                        "personal recent question -> RAG/profile, not web")
+            return AutoToolDecision(None, "none",
+                                    "personal question, not auto-searched")
+        return AutoToolDecision("internet_search", "auto",
+                                "recent/current question -> Deep Search")
+    if kb_top_score >= KB_RELEVANCE_THRESHOLD:
+        return AutoToolDecision("vector_db", "auto",
+                                "strong Knowledge Base match -> RAG")
+    return AutoToolDecision(None, "none", "normal chat")
+
+
 @dataclass
 class Route:
     name: str          # "fast" | "strong"
@@ -404,6 +513,7 @@ def choose_route(
     use_search: bool = False,
     rag_context_chars: int = 0,
     mode: Optional[str] = None,
+    auto_tool: Optional[str] = None,
 ) -> Route:
     """Pick fast vs strong model for a text question. Pure + testable.
 
@@ -427,8 +537,10 @@ def choose_route(
                      mode="think")
     if has_image or has_pdf:
         return Route("strong", strong_model(), "image/pdf input")
-    if use_search:
+    if use_search or auto_tool == "internet_search":
         return Route("strong", strong_model(), "web-search synthesis")
+    if auto_tool == "vector_db":
+        return Route("strong", strong_model(), "RAG synthesis")
     text = message.strip()
     lowered = text.lower()
     if len(text) > 280:

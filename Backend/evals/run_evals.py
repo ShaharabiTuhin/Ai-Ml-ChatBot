@@ -32,6 +32,7 @@ from ai_layers import (  # noqa: E402
     AnswerCache,
     check_output,
     choose_route,
+    classify_auto_tool,
     clean_model_name,
     fast_model,
     is_cacheable_question,
@@ -96,6 +97,19 @@ def run_offline_case(case: dict) -> tuple:
               and case.get("expect_reason_contains", "") in route.reason)
         return ("PASS" if ok else "FAIL",
                 f"mode={route.mode} route={route.name} model={route.model} ({route.reason})")
+    if kind == "auto_tool":
+        decision = classify_auto_tool(
+            case["question"],
+            has_image=case.get("has_image", False),
+            has_document=case.get("has_document", False),
+            has_profile=case.get("has_profile", False),
+            kb_top_score=case.get("kb_top_score", 0.0),
+            manual_tools=case.get("manual_tools"),
+        )
+        ok = (decision.tool == case["expect_tool"]
+              and decision.source == case["expect_source"])
+        return ("PASS" if ok else "FAIL",
+                f"tool={decision.tool} source={decision.source} ({decision.reason})")
     if kind == "cache_mode_separation":
         cache = AnswerCache(ttl_seconds=60, max_entries=10)
         cache.put(case["question"], case["answer"], mode=case["put_mode"])
