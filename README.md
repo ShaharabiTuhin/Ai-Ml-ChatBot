@@ -320,3 +320,21 @@ missing fitting layers in `Backend/ai_layers.py` (pure stdlib):
   Features stays in the left sidebar.
 - Evals: +3 source cases (settings/theme, light readability,
   chat search/active row).
+
+### 2026-12-31 — Project Features lists all real features (in Settings)
+- Settings modal Project Features section now lists every actual feature (16 rows):
+  Fast/Think/Pro + auto-router, Deep Search, OCR, Knowledge Base RAG,
+  KB upload, PDF chat, image chat, voice input, location/time/weather/
+  sehri, login + saved chats, guest mode, formatted answers + copy,
+  dark/light/system theme, answer cache, guardrails/security, and
+  LangSmith tracing + evals (text only, not a tool).
+- Tap a row to expand an honest short description (caveats included:
+  KB storage temporary on Vercel, voice needs Chrome/Edge, tracing
+  needs env config). Tool features select that tool; mode buttons set
+  Fast/Think/Pro; others jump to KB/login/settings/location/attach.
+- Left sidebar keeps Account, My Chats and Knowledge Base only;
+  Project Features lives inside Settings. Misleading "Vector DB
+  (FAISS)" and "Active Agents" entries removed
+  (FAISS does not run on Vercel; production RAG is Knowledge Base
+  TF-IDF retrieval).
+- Evals: +2 source cases (all features present, no FAISS claim).

@@ -651,6 +651,42 @@
         "chat-row-active",
         "aria-current"
       ]
+    },
+    {
+      "id": "frontend-project-features-all",
+      "type": "source_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "PROJECT_FEATURES",
+        "Fast / Think / Pro modes",
+        "Deep Search (web)",
+        "OCR — text from image",
+        "Knowledge Base RAG",
+        "Knowledge Base upload",
+        "PDF chat",
+        "Image chat",
+        "Voice input",
+        "Location, time, weather, sehri",
+        "Login + saved chats",
+        "Guest mode",
+        "Formatted answers + copy",
+        "Dark / Light / System theme",
+        "Answer cache",
+        "Guardrails + security",
+        "LangSmith tracing + evals",
+        "function toggleFeature",
+        "selectFeatureTool('vector_db')"
+      ]
+    },
+    {
+      "id": "frontend-no-fake-faiss-feature",
+      "type": "source_not_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "Vector DB (FAISS)",
+        "Active Agents",
+        "FAISS"
+      ]
     }
   ],
   "description": "Fixed eval set for Ai-Ml-ChatBot layers (cache, router, guardrails, detectors). Offline checks need no API keys. Live checks (--live) post the question to a running backend and check the answer text."

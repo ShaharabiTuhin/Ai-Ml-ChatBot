@@ -103,6 +103,13 @@
         /* Active chat in sidebar list */
         .chat-row-active{background:#333537;box-shadow:inset 3px 0 0 #4285f4}
         html[data-theme="light"] .chat-row-active{background:#dbe7fd;box-shadow:inset 3px 0 0 #0b57d0}
+
+        /* Project Features accordion */
+        .feature-panel{max-height:0;overflow:hidden;transition:max-height .25s ease}
+        .feature-item.open .feature-panel{max-height:340px}
+        .feature-item .feature-chev{transition:transform .2s}
+        .feature-item.open .feature-chev{transform:rotate(180deg)}
+        .feature-action{min-height:36px}
         @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}.copy-btn{opacity:1}}
         </style>
 </head>
@@ -174,20 +181,6 @@
                     <p class="text-xs text-[#c4c7c5] px-3 py-1">Sign in to see your saved chats.</p>
                 </div>
             </div>
-
-            <div class="my-4 border-t border-[#333537]"></div>
-            <p class="text-xs font-semibold text-[#c4c7c5] px-3 mb-2 mt-4 uppercase tracking-wider">Project Features</p>
-
-            <button type="button" onclick="handleSidebarFeature('rag')"
-                class="w-full flex items-center gap-3 px-3 py-2.5 rounded-full hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
-                <i class="ph ph-database text-xl text-blue-400"></i>
-                Vector DB (FAISS)
-            </button>
-            <button type="button" onclick="handleSidebarFeature('agents')"
-                class="w-full flex items-center gap-3 px-3 py-2.5 rounded-full hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
-                <i class="ph ph-plugs-connected text-xl text-green-400"></i>
-                Active Agents
-            </button>
 
             <div class="my-4 border-t border-[#333537]"></div>
 
@@ -458,6 +451,13 @@
                 </button>
                 <p class="text-[11px] text-[#9aa0a6] mt-2">Old chats are in the left sidebar under My Chats — click one to open it.</p>
             </div>
+            <div>
+                <p class="text-xs font-semibold text-[#c4c7c5] uppercase tracking-wider mb-2">Project Features</p>
+                <!-- All real project features, rendered from PROJECT_FEATURES
+                     in the script. Tap a row for an honest short description;
+                     tool features select that tool. -->
+                <div id="project-features" class="space-y-0.5"></div>
+            </div>
         </div>
     </div>
 
@@ -475,6 +475,105 @@
             vector_db: 'RAG'
         };
         let proOpen = false;
+
+        // ---- Project Features: every real feature, honestly described.
+        // No fake claims: caveats (temporary KB storage on Vercel, voice
+        // needs a supporting browser, tracing needs env config) are in
+        // the text. Tool features select the tool; others run their
+        // action or just explain.
+        const PROJECT_FEATURES = [
+            { id:'modes', icon:'ph-lightning', color:'text-amber-400', name:'Fast / Think / Pro modes',
+              desc:'Fast uses a small quick model, Pro the strong model, Think reasons longer with a bigger answer budget. Without a pick, an auto-router sends easy questions to Fast and hard ones to Pro. If the fast model fails, the strong model answers instead of an error.',
+              actions:[['Fast',"applyProSelection('fast')"],['Think',"applyProSelection('think')"],['Pro',"applyProSelection('pro')"]] },
+            { id:'deep-search', icon:'ph-globe', color:'text-blue-400', name:'Deep Search (web)',
+              desc:'Searches the live web and answers with sources, for news and current facts the model cannot know alone.',
+              actions:[['Select Deep Search',"selectFeatureTool('internet_search')"]] },
+            { id:'ocr', icon:'ph-scan', color:'text-rose-400', name:'OCR — text from image',
+              desc:'Extracts text from an uploaded image using Gemini Vision, then answers about it. Select OCR and pick an image; you can send with empty text.',
+              actions:[['Select OCR',"selectFeatureTool('ocr')"]] },
+            { id:'rag', icon:'ph-database', color:'text-teal-300', name:'Knowledge Base RAG',
+              desc:'Answers from the uploaded Knowledge Base documents with [Source: name] citations, using keyword (TF-IDF) retrieval over document chunks.',
+              actions:[['Select RAG',"selectFeatureTool('vector_db')"]] },
+            { id:'kb-upload', icon:'ph-upload-simple', color:'text-teal-300', name:'Knowledge Base upload',
+              desc:'Admin uploads PDF/TXT/MD (max 5MB) in the Knowledge Base panel below; everyone can ask from them, only the admin can upload or delete. Note: on Vercel this storage is temporary and uploads may be lost on restart.',
+              actions:[['Go to Knowledge Base',"focusKnowledgeBase()"]] },
+            { id:'pdf', icon:'ph-file-pdf', color:'text-red-400', name:'PDF chat',
+              desc:'Attach a PDF (up to 12MB) with the + button and ask questions about that document. This is temporary, for this chat only.',
+              actions:[['Attach a file',"closeSettings();document.getElementById('image-input').click()"]] },
+            { id:'image', icon:'ph-image', color:'text-violet-300', name:'Image chat',
+              desc:'Attach an image (up to 8MB) and ask about it — the vision model describes and answers.',
+              actions:[['Attach a file',"closeSettings();document.getElementById('image-input').click()"]] },
+            { id:'voice', icon:'ph-microphone', color:'text-emerald-300', name:'Voice input',
+              desc:'Tap the mic and speak; speech becomes text in the input box. Needs a browser with speech recognition (Chrome/Edge); the mic button is hidden on very small screens.',
+              actions:[['Start voice input',"closeSettings();toggleVoiceInput()"]] },
+            { id:'local', icon:'ph-map-pin', color:'text-sky-300', name:'Location, time, weather, sehri',
+              desc:'With your location set (Update location, bottom of sidebar), ask for current time, weather, sehri/iftar or prayer times for your area.',
+              actions:[['Update location',"closeSettings();updateUserLocation()"]] },
+            { id:'login', icon:'ph-user-circle', color:'text-blue-300', name:'Login + saved chats',
+              desc:'Sign in with email/password or Google (Supabase). Your chats save to your account, open on any device, and Row Level Security means only you can read your own chats. Search, switch and delete chats under My Chats.',
+              actions:[['Go to login',"focusLogin()"]] },
+            { id:'guest', icon:'ph-user', color:'text-[#c4c7c5]', name:'Guest mode',
+              desc:'No account needed: chat right away as a guest. Guest chats are not saved to an account, so sign in if you want them kept.' },
+            { id:'markdown', icon:'ph-text-aa', color:'text-indigo-300', name:'Formatted answers + copy',
+              desc:'Answers render markdown properly — bold, headings, lists, tables, links and code. Every code block has its own copy icon, and Copy answer under each reply copies the whole answer.' },
+            { id:'theme', icon:'ph-moon', color:'text-amber-300', name:'Dark / Light / System theme',
+              desc:'Settings has Dark, Light and System theme; your choice is remembered on this device.',
+              actions:[['Open Settings',"openSettings()"]] },
+            { id:'cache', icon:'ph-clock-counter-clockwise', color:'text-cyan-300', name:'Answer cache',
+              desc:'Repeated plain questions can be answered instantly from a short-lived cache. Personal, time-sensitive, search, OCR and document answers are never cached.' },
+            { id:'security', icon:'ph-shield-check', color:'text-green-400', name:'Guardrails + security',
+              desc:'Prompt-injection guard treats web/document content as untrusted data, an output check blocks leaked keys, plus rate limiting, security headers and sanitized markdown.' },
+            { id:'tracing', icon:'ph-chart-line', color:'text-fuchsia-300', name:'LangSmith tracing + evals',
+              desc:'Requests can be traced in LangSmith when it is configured in the server environment, and an offline eval suite checks routing, cache, tools and guardrails before changes ship.' },
+        ];
+        function renderProjectFeatures() {
+            const box = document.getElementById('project-features');
+            if (!box) return;
+            box.innerHTML = PROJECT_FEATURES.map(f => `
+                <div class="feature-item" data-feature="${f.id}">
+                    <button type="button" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-full hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left"
+                        aria-expanded="false" onclick="toggleFeature('${f.id}')">
+                        <i class="ph ${f.icon} text-xl ${f.color} shrink-0"></i>
+                        <span class="flex-1 min-w-0">${f.name}</span>
+                        <i class="ph ph-caret-down feature-chev text-sm text-[#9aa0a6] shrink-0"></i>
+                    </button>
+                    <div class="feature-panel">
+                        <div class="mx-2 mb-2 px-3 py-2.5 rounded-2xl bg-[#282a2c] border border-[#333537]">
+                            <p class="text-xs leading-relaxed text-[#c4c7c5]">${f.desc}</p>
+                            ${f.actions ? `<div class="flex flex-wrap gap-1.5 mt-2">${f.actions.map(a =>
+                                `<button type="button" onclick="${a[1]}" class="feature-action px-3 py-1.5 rounded-full bg-[#333537] hover:bg-[#3c4043] transition-colors text-xs text-[#e3e3e3]">${a[0]}</button>`).join('')}</div>` : ''}
+                        </div>
+                    </div>
+                </div>`).join('');
+        }
+        function toggleFeature(id) {
+            document.querySelectorAll('#project-features .feature-item').forEach(item => {
+                const open = item.dataset.feature === id && !item.classList.contains('open');
+                item.classList.toggle('open', open);
+                const btn = item.querySelector('button[aria-expanded]');
+                if (btn) btn.setAttribute('aria-expanded', String(open));
+            });
+        }
+        function selectFeatureTool(tool) {
+            closeSettings();
+            if (!selectedTools.has(tool)) applyToolSelection(tool);
+            else document.getElementById('chat-input').focus();
+            if (window.innerWidth < 768 && sidebarOpen) toggleSidebar();
+        }
+        function focusKnowledgeBase() {
+            closeSettings();
+            if (window.innerWidth < 768 && !sidebarOpen) toggleSidebar();
+            const el = document.getElementById('kb-admin-password');
+            if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); }
+        }
+        function focusLogin() {
+            closeSettings();
+            if (window.innerWidth < 768 && !sidebarOpen) toggleSidebar();
+            const el = document.getElementById('auth-email');
+            if (el && el.offsetParent !== null) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); }
+            else { /* already signed in: account is in Settings/sidebar */ }
+        }
+        renderProjectFeatures();
 
         // Elements
         const sidebar = document.getElementById('sidebar');
@@ -1079,32 +1178,11 @@
         }
 
         function handleSidebarFeature(feature) {
-            const inputField = document.getElementById('chat-input');
-            const greeting = document.getElementById('greeting');
-
             if (feature === 'settings') { openSettings(); return; }
-            if (greeting) {
-                greeting.style.display = 'none';
-            }
-
-            if (feature === 'rag') {
-                setToolSelected('vector_db', true);
-                inputField.focus();
-                return;
-            }
-
-            if (feature === 'agents') {
-                if (!toolsOpen) {
-                    toggleTools();
-                }
-                appendAssistantMessage('Active Agents panel opened. Choose Deep Search, OCR, or RAG tool.');
-                scrollChat(true);
-                return;
-            }
-
             if (feature === 'help') {
-                const helpText = 'Quick help: use Tools for Deep Search/OCR/RAG, click Update location, and press Send after entering your prompt.';
-                appendAssistantMessage(helpText);
+                const greeting = document.getElementById('greeting');
+                if (greeting) greeting.style.display = 'none';
+                appendAssistantMessage('Quick help: open Settings and tap any item under Project Features to see what it does. Tools (Deep Search, OCR, RAG) are selected, not typed — your input box stays clean. Login is optional; sign in to save chats.');
                 scrollChat(true);
             }
         }
