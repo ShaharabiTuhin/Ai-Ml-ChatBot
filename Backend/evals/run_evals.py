@@ -37,7 +37,17 @@ from ai_layers import (  # noqa: E402
     is_sehri_request,
     is_time_request,
     is_weather_request,
+    normalize_mode,
+    normalize_tools,
+    tool_instructions,
     GUARDRAIL_REFUSAL,
+)
+from kb import (  # noqa: E402
+    KBStore,
+    check_admin_password,
+    chunk_text,
+    rank_chunks,
+    validate_kb_upload,
 )
 
 DETECTORS = {
@@ -61,6 +71,38 @@ def run_offline_case(case: dict) -> tuple:
         ok = route.name == case["expect_route"]
         return ("PASS" if ok else "FAIL",
                 f"route={route.name} model={route.model} ({route.reason})")
+    if kind == "mode_route":
+        # Selector mode must override the auto-router and pick the real
+        # configured model; env is set per-case so this is deterministic.
+        saved = {k: os.environ.get(k) for k in ("GROQ_MODEL", "GROQ_FAST_MODEL")}
+        try:
+            os.environ["GROQ_MODEL"] = "strong-test-model"
+            if case.get("fast_env") is None:
+                os.environ.pop("GROQ_FAST_MODEL", None)
+            else:
+                os.environ["GROQ_FAST_MODEL"] = case["fast_env"]
+            route = choose_route(case["question"], mode=case.get("mode"),
+                                 use_search=case.get("use_search", False),
+                                 has_pdf=case.get("has_pdf", False))
+        finally:
+            for k, v in saved.items():
+                if v is None: os.environ.pop(k, None)
+                else: os.environ[k] = v
+        ok = (route.mode == case["expect_mode"]
+              and route.name == case["expect_route"]
+              and route.model == case["expect_model"]
+              and case.get("expect_reason_contains", "") in route.reason)
+        return ("PASS" if ok else "FAIL",
+                f"mode={route.mode} route={route.name} model={route.model} ({route.reason})")
+    if kind == "cache_mode_separation":
+        cache = AnswerCache(ttl_seconds=60, max_entries=10)
+        cache.put(case["question"], case["answer"], mode=case["put_mode"])
+        same = cache.get(case["question"], mode=case["put_mode"]) is not None
+        other = cache.get(case["question"], mode=case["other_mode"]) is not None
+        auto = cache.get(case["question"]) is not None
+        ok = same and not other and not auto
+        return ("PASS" if ok else "FAIL",
+                f"same_mode_hit={same} other_mode_hit={other} auto_hit={auto}")
     if kind == "cacheable":
         got = is_cacheable_question(case["question"])
         return ("PASS" if got == case["expect"] else "FAIL", f"cacheable={got}")
@@ -81,6 +123,86 @@ def run_offline_case(case: dict) -> tuple:
         missing = [n for n in case["needles"] if n not in text]
         return ("PASS" if not missing else "FAIL",
                 "all needles present" if not missing else f"missing: {missing}")
+    if kind == "source_not_contains":
+        text = (HERE / case["file"]).resolve().read_text(encoding="utf-8")
+        found = [n for n in case["needles"] if n in text]
+        return ("PASS" if not found else "FAIL",
+                "no forbidden needles" if not found else f"found: {found}")
+    if kind == "kb_auth":
+        old = os.environ.get("KB_ADMIN_PASSWORD")
+        try:
+            if case.get("env_password") is None:
+                os.environ.pop("KB_ADMIN_PASSWORD", None)
+            else:
+                os.environ["KB_ADMIN_PASSWORD"] = case["env_password"]
+            got = check_admin_password(case.get("provided"))
+        finally:
+            if old is None:
+                os.environ.pop("KB_ADMIN_PASSWORD", None)
+            else:
+                os.environ["KB_ADMIN_PASSWORD"] = old
+        return ("PASS" if got == case["expect"] else "FAIL", f"auth={got}")
+    if kind == "kb_chunk":
+        chunks = chunk_text(case["repeat"] * case.get("repeat_count", 1))
+        if "expect_chunks" in case:
+            ok = len(chunks) == case["expect_chunks"]
+        else:
+            ok = (len(chunks) >= case["expect_min_chunks"]
+                  and max(len(c) for c in chunks) <= case["expect_max_chunk_chars"])
+        return ("PASS" if ok else "FAIL",
+                f"chunks={len(chunks)} max_len={max((len(c) for c in chunks), default=0)}")
+    if kind == "kb_retrieval":
+        chunks = []
+        for name, text in case["documents"]:
+            chunks.extend((name, c) for c in chunk_text(text))
+        results = rank_chunks(case["question"], chunks)
+        top = results[0][0] if results else None
+        return ("PASS" if top == case["expect_top_source"] else "FAIL",
+                f"top={top} hits={len(results)}")
+    if kind == "kb_validate":
+        results = []
+        for filename, content, expect_ok in case["checks"]:
+            error = validate_kb_upload(filename, content.encode("utf-8"))
+            results.append((filename, error is None, expect_ok))
+        ok = all(got == expect for _n, got, expect in results)
+        return ("PASS" if ok else "FAIL", f"checks={results}")
+    if kind == "kb_cache_invalidate":
+        cache = AnswerCache(ttl_seconds=60, max_entries=10)
+        cache.put(case["question"], case["answer"])
+        before = cache.get(case["question"]) is not None
+        removed = cache.clear()  # what upload/delete endpoints call
+        after = cache.get(case["question"]) is not None
+        ok = before and removed == 1 and not after
+        return ("PASS" if ok else "FAIL",
+                f"hit_before={before} removed={removed} hit_after={after}")
+    if kind == "kb_store":
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            store = KBStore(Path(tmp) / "kb.db")
+            doc = store.add_document(
+                case["name"], len(case["text"].encode("utf-8")),
+                chunk_text(case["text"]),
+            )
+            listed = store.list_documents()
+            results = store.search(case["question"])
+            top = results[0][0] if results else None
+            content_leaked = any("content" in row for row in listed)
+            deleted = store.delete_document(doc["id"])
+            gone = store.search(case["question"]) == []
+            ok = (top == case["expect_top_source"] and not content_leaked
+                  and deleted and gone)
+            return ("PASS" if ok else "FAIL",
+                    f"top={top} listed={len(listed)} content_leaked={content_leaked} "
+                    f"deleted={deleted} gone_after_delete={gone}")
+    if kind == "tool_mapping":
+        got = normalize_tools(case.get("tools"))
+        instructions = tool_instructions(case.get("tools"))
+        ok = got == case["expect_tools"] and len(instructions) == len(got)
+        if "expect_instruction_contains" in case:
+            joined = " ".join(instructions)
+            ok = ok and case["expect_instruction_contains"] in joined
+        return ("PASS" if ok else "FAIL",
+                f"tools={got} instructions={len(instructions)}")
     if kind == "live":
         return ("SKIP", "live case (run with --live)")
     return ("FAIL", f"unknown case type {kind!r}")

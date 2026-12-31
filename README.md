@@ -13,6 +13,9 @@ Live: https://ai-ml-chat-bot.vercel.app
   `CHAT_CACHE_MAX_ENTRIES` (optional, default 256)
 - `GOOGLE_SEARCH_API_KEY`, `GOOGLE_SEARCH_CSE_ID` (optional web search)
 - `ALLOWED_ORIGINS` (optional, comma-separated CORS origins)
+- `KB_ADMIN_PASSWORD` (Knowledge Base admin: required to enable document
+  upload/delete from the left sidebar; unset = uploads disabled, no
+  default password. Visitors can always ask questions.)
 
 Never commit real keys. Every update must include a README edit.
 
@@ -109,3 +112,156 @@ missing fitting layers in `Backend/ai_layers.py` (pure stdlib):
 - Still pending (owner action): rotate `GROQ_API_KEY`; set
   `GROQ_FAST_MODEL` in Vercel to make the router save cost; confirm
   `GOOGLE_VISION_MODEL`/`GOOGLE_MODEL`.
+
+### 2026-12-31 — Knowledge Base (left sidebar) + chat scroll/markdown/copy fixes
+- Knowledge Base (RAG policy/private data, layer 2 + 4 permission):
+  left-sidebar panel lists documents (name/status/chunks/size — content
+  is never returned by the API). Admin uploads PDF/TXT/MD (max 5MB,
+  extension + content sniff) and deletes; visitors only ask questions.
+  Chat PDF upload stays temporary, as before.
+  - API: `GET /kb/documents` (public list, `admin_configured` flag),
+    `POST /kb/documents` (multipart file field, or JSON base64; parsed
+    with the stdlib, no python-multipart dependency),
+    `DELETE /kb/documents/{id}`. Writes need header
+    `X-KB-Admin-Password` matching env `KB_ADMIN_PASSWORD`
+    (constant-time compare; unset env = 503 disabled, never a default
+    password; wrong password = 401; admin writes rate-limited
+    10/min/IP). Frontend keeps the password in sessionStorage only.
+  - Ingestion/retrieval (`Backend/kb.py`, pure stdlib): text extracted
+    (PyMuPDF for PDF), chunked ~800 chars with overlap, stored in
+    SQLite beside the chat DB. At answer time top chunks are found by
+    TF-IDF keyword scoring and injected into the existing RAG context
+    cited as `[Source: document name]`, under the same untrusted-data
+    prompt-injection guard. Works even when FAISS/embeddings are down.
+  - Cache: upload/delete clears the answer cache so stale policy
+    answers do not survive.
+  - Storage limit (honest): on Vercel the DB is in `/tmp`, which is
+    EPHEMERAL — uploads last only while the instance/storage lasts.
+    Attach a persistent volume/DB for permanent storage. The UI says
+    this too; do not present KB as permanent cloud storage.
+  - Setup: Vercel → Settings → Environment Variables →
+    `KB_ADMIN_PASSWORD` = a strong password, redeploy, then use the
+    sidebar panel.
+- Chat scroll fix: messages and input used to share one
+  justify-end/center overflow column, clipping earlier messages
+  unreachable at the top. Messages now have their own scroll area,
+  input stays fixed below, auto-scroll only when already near the
+  bottom (reading history is never yanked down).
+- Markdown fix: if the marked/DOMPurify CDN fails, answers previously
+  fell back to plain text. Now a safe escape-first hand-rolled
+  markdown renders bold/italic, headings, lists, tables (horizontal
+  scroll on mobile), safe links, inline/block code, blockquotes.
+  Model output still cannot inject script; user messages stay plain.
+- Copy: each fenced code block is a console-style box with its own
+  copy icon (top-right, copies only that block, check feedback);
+  every assistant answer also has an always-visible "Copy answer"
+  button under it copying the full answer.
+- Evals: +11 offline KB cases (auth disabled/wrong/missing/correct,
+  chunking, retrieval ranking/no-match, upload validation, cache
+  invalidation, store roundtrip incl. delete + no content leak) —
+  41 cases total. Verified offline + stubbed endpoint smoke +
+  rendered frontend check; no live API keys in the build environment.
+
+### 2026-12-31 — Supabase login + per-user saved chats
+- Login is OPTIONAL: guest chat works exactly as before (local session
+  history). Signing in saves each user's chats to Supabase and restores
+  them on any device. Left sidebar now has Account (email+password
+  sign in/sign up, Continue with Google, user email/avatar, logout)
+  and My Chats (new chat, switch, delete, auto title from the first
+  message; most recent chat reopens on login).
+- Permission layer done right: `Backend/supabase_schema.sql` creates
+  `chats` + `messages` with Row Level Security ON; every policy is
+  `auth.uid() = user_id`, so a user can only select/insert/update/delete
+  their own rows. Messages also require owning the parent chat. The
+  frontend saves directly via the Supabase client under RLS; backend
+  `/chat` stays stateless for answers and never trusts a raw user_id.
+- Frontend config: `SUPABASE_URL` + `SUPABASE_ANON_KEY` placeholders at
+  the top of the script in `Frontend/index.html`. Anon key is
+  public-safe ONLY because of RLS. NEVER put the service_role key in
+  the frontend (it bypasses RLS). Empty config = guest-only mode with
+  a "login not set up yet" note, nothing breaks.
+- Knowledge Base persistence: schema also creates `kb_documents` +
+  `kb_chunks` (RLS on; authenticated users may read document names,
+  chunk content is not exposed, writes are service_role-only). Backend
+  still uses ephemeral SQLite for KB today — moving KB reads/writes to
+  Supabase (service_role key in a server env var) is the documented
+  next step, not done in this change.
+- Evals: +4 offline cases (schema/RLS present, login UI present, no
+  secret key in frontend, guest path intact) — 45 cases total,
+  41 pass offline, 4 live skipped. Verified with a stubbed Supabase
+  client in headless Chromium (logged-in sidebar, chat list, restored
+  messages) and guest render; live login is UNTESTED until the owner
+  creates the Supabase project and fills the config.
+
+#### Supabase setup (owner, one time, ~5 minutes)
+1. supabase.com -> New project (free tier is fine). Wait for it to start.
+2. Dashboard -> SQL Editor -> New query -> paste all of
+   `Backend/supabase_schema.sql` -> Run. (Creates tables + RLS.)
+3. Dashboard -> Authentication -> Providers: Email is on by default.
+   For Google: enable Google, paste Google OAuth client ID/secret
+   (Google Cloud Console -> Credentials -> OAuth client, redirect URI
+   shown in the Supabase Google provider page).
+4. Dashboard -> Authentication -> URL Configuration: Site URL =
+   `https://ai-ml-chat-bot.vercel.app`, and add Redirect URL
+   `https://ai-ml-chat-bot.vercel.app/Frontend/index.html`
+   (plus `http://localhost:8000` style local URL if testing locally).
+5. Dashboard -> Project Settings -> API: copy Project URL and the
+   `anon public` key into `SUPABASE_URL` / `SUPABASE_ANON_KEY` in
+   `Frontend/index.html`, then push/redeploy. No Vercel env var is
+   needed for login (config lives in the frontend; anon key is public
+   under RLS). Never copy the `service_role` key anywhere public.
+6. Test: open the site, Sign up with email, confirm via email if
+   asked, send a message, reload — the chat should be in My Chats.
+   Note: free Supabase projects pause after inactivity; unpause from
+   the dashboard if login suddenly fails after a quiet period.
+
+### 2026-12-31 — Model selector wired to real models (Fast / Think / Pro)
+- The selector now actually controls the model: frontend sends
+  `mode: "fast" | "think" | "pro"` with every `/chat` request (choice
+  persists in localStorage, label updates as before).
+- Fast Response -> `GROQ_FAST_MODEL` for every text answer, even hard
+  questions and web-search synthesis (explicit choice overrides the
+  auto-router). If `GROQ_FAST_MODEL` is unset it falls back to
+  `GROQ_MODEL` and the response `meta.reason` says so — set
+  `GROQ_FAST_MODEL=llama-3.1-8b-instant` in Vercel for real speed/cost.
+- Pro -> `GROQ_MODEL` (strong) always. Think -> strong model with a
+  larger output budget (max_tokens 4096), `reasoning_effort=high` via
+  model_kwargs for reasoning-capable Groq models (gpt-oss/qwen3;
+  plain-client fallback if the client rejects it), plus a think system
+  instruction (reason thoroughly, show key steps, no internal reasoning).
+- No mode sent (old clients) = existing auto-router, unchanged.
+  Invalid mode values are treated as auto.
+- Response `meta` now includes `mode` + `model` actually used
+  (also for PDF and image paths).
+- Cache key includes the mode: a Fast answer never serves a Pro/Think/
+  auto request and vice versa (near-duplicate matching is same-mode only).
+- Image/OCR: vision model selection is unchanged by the selector
+  (Gemini/Groq vision as before); mode applies to the text model used
+  for PDF answers and the OCR-text fallback.
+- Evals: +9 offline cases (mode routing incl. override/fallback/auto,
+  cache mode separation) — 54 cases total, 50 pass offline, 4 live skipped.
+
+### 2026-12-31 — Tool chips select a tool, no prompt text in the input box
+- Clicking a tool chip (Internet Search / Extract Text (OCR) / Query
+  Vector DB / Review LangSmith, in the pills or the Tools dropdown)
+  now only toggles that tool's selection: the chip highlights
+  (`aria-pressed`) and the Tools button shows the selected tool
+  name(s), e.g. "Tools: Extract Text (OCR)". The input box is never
+  filled or changed by tool selection.
+- Frontend sends tool names only: `tools: ["ocr", ...]` with `/chat`.
+  The instruction for each tool lives server-side in
+  `Backend/ai_layers.py` (`TOOL_INSTRUCTIONS`) and is added to the
+  model prompt by the backend; it is never shown to the user, saved
+  as their message, or returned in the response (`meta.tools` carries
+  names only). Unknown tool names are ignored safely.
+- Backend routing: `internet_search` forces the web-search path,
+  `ocr` forces OCR handling on the image/PDF path (selecting it opens
+  the file picker; empty text + attachment is a valid send),
+  `vector_db` forces RAG/Knowledge-Base retrieval with source
+  citation, `langsmith_review` adds a tracing-review instruction
+  (the request itself is LangSmith-traced as before).
+- The saved/shown user message is only what the user typed (plus the
+  attachment name). Tool-selected answers bypass the answer cache.
+- Evals: +8 offline cases (tool mapping/aliases/unknown/dedupe,
+  no prompt text in frontend, tool names sent, instructions
+  server-side) — 62 cases total, 58 pass offline, 4 live skipped.

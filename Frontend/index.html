@@ -11,6 +11,10 @@
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
     <!-- Phosphor Icons for modern, clean iconography similar to Google's -->
     <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <!-- Supabase (login + per-user saved chats). Anon key is public-safe
+         ONLY because Row Level Security restricts rows to their owner.
+         Never put the service-role secret key in this file. -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <link rel="stylesheet" href="Style.css">
 <style>.prose { overflow-wrap: anywhere; min-width: 0; line-height: 1.65; }
         .prose p { margin: 0.55em 0; }
@@ -25,6 +29,14 @@
         .prose pre { background: #282a2c; padding: 12px; border-radius: 10px; overflow-x: auto; }
         .prose pre code { background: transparent; padding: 0; }
         .prose blockquote { border-left: 3px solid #3c4043; padding-left: 12px; color: #c4c7c5; margin: 0.6em 0; }
+        .prose strong, .prose b { font-weight: 700; color: #fff; } .prose em, .prose i { font-style: italic; }
+        /* Console-style copy box for code/commands/copy-paste text */
+        .code-box { position: relative; margin: 0.6em 0; }
+        .code-box pre { margin: 0; padding-right: 52px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        .code-copy-btn { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; color: #c4c7c5; background: #333537; }
+        .code-copy-btn:hover, .code-copy-btn:focus-visible { color: #fff; background: #3c4043; }
+        .code-copy-btn.copied { color: #81c995; }
+        .prose th { text-align: left; } .table-wrap { -webkit-overflow-scrolling: touch; }
         .table-wrap { overflow-x: auto; max-width: 100%; margin: 0.6em 0; }
         .prose table { border-collapse: collapse; width: auto; min-width: 100%; font-size: 0.95em; }
         .prose th, .prose td { border: 1px solid #3c4043; padding: 6px 10px; text-align: left; vertical-align: top; }
@@ -36,12 +48,12 @@
         @keyframes shake{10%,90%{transform:translateX(-1px)}20%,80%{transform:translateX(2px)}30%,50%,70%{transform:translateX(-4px)}40%,60%{transform:translateX(4px)}} .shake{animation:shake .45s ease both}
         @keyframes spin{to{transform:rotate(360deg)}} #send-btn.is-sending{pointer-events:none;opacity:.85} #send-btn.is-sending i{display:none} #send-btn.is-sending::after{content:"";display:block;width:18px;height:18px;margin:1px;border-radius:50%;border:2px solid #3c4043;border-top-color:#7ab3ff;animation:spin .7s linear infinite}
         #send-btn.is-ready{color:#7ab3ff} #chat-container{min-height:180px} .prose img{loading:lazy;max-height:420px;object-fit:contain} #char-count{min-height:14px}
-        .copy-btn{opacity:0;transition:opacity .18s} .assistant-wrap:hover .copy-btn,.copy-btn:focus-visible{opacity:1}
+        .copy-btn{opacity:.75;transition:opacity .18s} .assistant-wrap:hover .copy-btn,.copy-btn:focus-visible{opacity:1} .copy-btn.copied{color:#81c995;opacity:1}
         @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}.copy-btn{opacity:1}}
         </style>
 </head>
 
-<body class="h-screen flex overflow-hidden selection:bg-blue-500/30">
+<body class="h-[100dvh] flex overflow-hidden selection:bg-blue-500/30">
 
     <!-- Sidebar -->
     <aside id="sidebar"
@@ -58,6 +70,55 @@
 
         <!-- Sidebar Navigation -->
         <div class="flex-1 overflow-y-auto px-3 py-2 space-y-1">
+
+            <!-- Account (Supabase login, optional: guest mode always works) -->
+            <p class="text-xs font-semibold text-[#c4c7c5] px-3 mb-2 mt-2 uppercase tracking-wider">Account</p>
+            <div class="px-3 space-y-2">
+                <div id="auth-logged-out" class="space-y-2">
+                    <input id="auth-email" type="email" autocomplete="email" placeholder="Email"
+                        class="w-full bg-[#282a2c] border border-[#333537] rounded-lg px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
+                    <input id="auth-password" type="password" autocomplete="current-password" placeholder="Password"
+                        class="w-full bg-[#282a2c] border border-[#333537] rounded-lg px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
+                    <div class="flex gap-2">
+                        <button id="auth-signin-btn" type="button"
+                            class="flex-1 px-3 py-2 rounded-full bg-[#4285f4] hover:bg-[#5b9bff] transition-colors text-sm font-medium text-white">Sign in</button>
+                        <button id="auth-signup-btn" type="button"
+                            class="flex-1 px-3 py-2 rounded-full bg-[#333537] hover:bg-[#3c4043] transition-colors text-sm text-[#e3e3e3]">Sign up</button>
+                    </div>
+                    <button id="auth-google-btn" type="button"
+                        class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-full bg-white hover:bg-[#e8eaed] transition-colors text-sm font-medium text-[#1f1f1f]">
+                        <i class="ph ph-google-logo text-lg"></i> Continue with Google
+                    </button>
+                    <p class="text-[10px] leading-snug text-[#9aa0a6]">Login is optional. As a guest you can chat right away; sign in to save your chats and open them on any device.</p>
+                </div>
+                <div id="auth-logged-in" class="hidden space-y-2">
+                    <div class="flex items-center gap-2.5 px-1 py-1">
+                        <span id="user-avatar" class="w-8 h-8 rounded-full bg-[#4285f4] text-white flex items-center justify-center text-sm font-semibold shrink-0 overflow-hidden">U</span>
+                        <span class="flex-1 min-w-0">
+                            <span id="user-email" class="block truncate text-[13px] text-[#e3e3e3]"></span>
+                            <span class="block text-[10px] text-[#9aa0a6]">Chats saved to your account</span>
+                        </span>
+                        <button id="auth-logout-btn" type="button" title="Log out" aria-label="Log out"
+                            class="p-2 rounded-full hover:bg-[#333537] text-[#c4c7c5] hover:text-white shrink-0">
+                            <i class="ph ph-sign-out text-lg pointer-events-none"></i>
+                        </button>
+                    </div>
+                </div>
+                <p id="auth-status" class="text-[11px] text-[#c4c7c5]" aria-live="polite"></p>
+            </div>
+
+            <p class="text-xs font-semibold text-[#c4c7c5] px-3 mb-2 mt-5 uppercase tracking-wider">My Chats</p>
+            <div class="px-1 space-y-1">
+                <button type="button" onclick="startNewChat()"
+                    class="w-full flex items-center gap-3 px-3 py-2.5 rounded-full hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
+                    <i class="ph ph-plus-circle text-xl text-blue-400"></i> New chat
+                </button>
+                <div id="chat-list" class="space-y-1" aria-live="polite">
+                    <p class="text-xs text-[#c4c7c5] px-3 py-1">Sign in to see your saved chats.</p>
+                </div>
+            </div>
+
+            <div class="my-4 border-t border-[#333537]"></div>
             <p class="text-xs font-semibold text-[#c4c7c5] px-3 mb-2 mt-4 uppercase tracking-wider">Project Features</p>
 
             <button type="button" onclick="handleSidebarFeature('langsmith')"
@@ -75,6 +136,28 @@
                 <i class="ph ph-plugs-connected text-xl text-green-400"></i>
                 Active Agents
             </button>
+
+            <div class="my-4 border-t border-[#333537]"></div>
+
+            <!-- Knowledge Base: permanent RAG documents, admin-managed.
+                 Chat PDF upload stays temporary; this is the policy store. -->
+            <p class="text-xs font-semibold text-[#c4c7c5] px-3 mb-2 uppercase tracking-wider">Knowledge Base</p>
+            <div class="px-3 space-y-2">
+                <div id="kb-doc-list" class="space-y-1 text-sm text-[#e3e3e3]" aria-live="polite">
+                    <p class="text-xs text-[#c4c7c5]">Loading documents…</p>
+                </div>
+                <label class="block text-[11px] text-[#c4c7c5]" for="kb-admin-password">Admin password (upload/delete only)</label>
+                <input id="kb-admin-password" type="password" autocomplete="off"
+                    placeholder="Admin password"
+                    class="w-full bg-[#282a2c] border border-[#333537] rounded-lg px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
+                <input id="kb-file-input" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown" class="hidden">
+                <button id="kb-upload-btn" type="button"
+                    class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-full bg-[#333537] hover:bg-[#3c4043] transition-colors text-sm text-[#e3e3e3]">
+                    <i class="ph ph-upload-simple text-lg"></i> Upload document
+                </button>
+                <p id="kb-status" class="text-[11px] text-[#c4c7c5]" aria-live="polite"></p>
+                <p class="text-[10px] leading-snug text-[#9aa0a6]">PDF/TXT/MD, max 5MB. Everyone can ask questions from these documents; only the admin can upload or delete. Note: server storage is temporary on Vercel, uploads may be lost on restart.</p>
+            </div>
 
             <div class="my-4 border-t border-[#333537]"></div>
 
@@ -108,7 +191,7 @@
     <div id="mobile-overlay" onclick="toggleSidebar()" class="fixed inset-0 bg-black/50 z-30 hidden md:hidden"></div>
 
     <!-- Main Content Wrapper -->
-    <main class="flex-1 flex flex-col h-full relative w-full">
+    <main class="flex-1 flex flex-col h-full min-h-0 min-w-0 relative w-full">
 
         <!-- Header -->
         <header class="flex items-center justify-between p-4 z-10">
@@ -132,13 +215,15 @@
             </div>
         </header>
 
-        <!-- Center Content (Greeting & Input) -->
-        <div
-            class="flex-1 flex flex-col items-center justify-end md:justify-center px-4 sm:px-6 md:px-8 pb-6 md:pb-12 overflow-y-auto">
-
-            <div id="chat-container" role="log" aria-live="polite" aria-label="Chat messages" class="w-full max-w-3xl flex flex-col items-start mb-8 md:mb-12 mt-auto md:mt-0 space-y-6">
+        <!-- Chat messages: own scroll area. (Bug fix 2026-12-31: messages
+             and input used to share one justify-end/center overflow column,
+             which clipped earlier messages unreachable at the top and let
+             the input scroll away. Now messages scroll, input stays.) -->
+        <div id="chat-scroll" class="flex-1 min-h-0 overflow-y-auto w-full">
+          <div class="w-full max-w-3xl mx-auto px-4 sm:px-6 md:px-8 flex flex-col min-h-full">
+            <div id="chat-container" role="log" aria-live="polite" aria-label="Chat messages" class="w-full flex-1 flex flex-col items-start py-6 space-y-6">
                 <!-- Initial Greeting -->
-                <div id="greeting" class="w-full flex flex-col items-start">
+                <div id="greeting" class="w-full flex flex-col items-start my-auto">
                     <h1 class="text-4xl sm:text-5xl font-medium mb-2 flex items-center gap-3">
                         <i class="ph-fill ph-sparkle text-[#4285f4]"></i>
                         <span class="gradient-text">Hi Mr.</span>
@@ -149,8 +234,12 @@
                 </div>
             </div>
 
-            <!-- Input Box Area -->
-            <div class="w-full max-w-3xl relative">
+          </div>
+        </div>
+
+        <!-- Input Box Area (fixed below the scroll area, always visible) -->
+        <div class="shrink-0 w-full px-4 sm:px-6 md:px-8 pb-4 md:pb-6">
+            <div class="w-full max-w-3xl mx-auto relative">
 
                 <!-- Tools Dropdown Popover (Matches Screenshot 2) -->
                 <div id="tools-dropdown"
@@ -160,7 +249,7 @@
                     <ul class="flex flex-col pb-2">
                         <!-- Customized for your project features -->
                         <li>
-                            <button type="button" onclick="applyToolSelection('web-search')"
+                            <button type="button" onclick="applyToolSelection('internet_search')" data-tool="internet_search" aria-pressed="false"
                                 class="w-full flex items-center justify-between px-4 py-3 hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
                                 <span class="flex items-center gap-3"><i class="ph ph-globe text-lg"></i> Web Search
                                     Agent</span>
@@ -169,14 +258,14 @@
                             </button>
                         </li>
                         <li>
-                            <button type="button" onclick="applyToolSelection('ocr')"
+                            <button type="button" onclick="applyToolSelection('ocr')" data-tool="ocr" aria-pressed="false"
                                 class="w-full flex items-center justify-between px-4 py-3 hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
                                 <span class="flex items-center gap-3"><i class="ph ph-scan text-lg"></i> OCR
                                     Scanner</span>
                             </button>
                         </li>
                         <li>
-                            <button type="button" onclick="applyToolSelection('rag')"
+                            <button type="button" onclick="applyToolSelection('vector_db')" data-tool="vector_db" aria-pressed="false"
                                 class="w-full flex items-center justify-between px-4 py-3 hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
                                 <span class="flex items-center gap-3"><i
                                         class="ph ph-magnifying-glass-plus text-lg"></i> RAG Retrieval</span>
@@ -185,7 +274,7 @@
                             </button>
                         </li>
                         <li>
-                            <button type="button" onclick="applyToolSelection('langsmith')"
+                            <button type="button" onclick="applyToolSelection('langsmith_review')" data-tool="langsmith_review" aria-pressed="false"
                                 class="w-full flex items-center justify-between px-4 py-3 hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
                                 <span class="flex items-center gap-3"><i class="ph ph-monitor-play text-lg"></i>
                                     LangSmith Monitor</span>
@@ -207,7 +296,7 @@
                         </button>
                         <button onclick="toggleTools()" id="tools-btn"
                             class="flex items-center gap-2 px-3 py-2 hover:bg-[#333537] rounded-full transition-colors text-[#c4c7c5] text-sm">
-                            <i class="ph ph-faders text-lg"></i> Tools
+                            <i class="ph ph-faders text-lg"></i> <span id="tools-label">Tools</span>
                         </button>
                     </div>
 
@@ -278,19 +367,19 @@
 
                 <!-- Suggestion Pills -->
                 <div class="flex flex-wrap justify-center sm:justify-start gap-2 mt-4 sm:mt-6 px-2">
-                    <button type="button" onclick="applyToolSelection('web-search')"
+                    <button type="button" onclick="applyToolSelection('internet_search')" data-tool="internet_search" aria-pressed="false"
                         class="bg-[#1e1f20] hover:bg-[#333537] border border-[#333537] text-[#c4c7c5] text-sm px-4 py-2 rounded-full transition-colors flex items-center gap-2">
                         <i class="ph ph-magnifying-glass text-[#4285f4]"></i> Internet Search
                     </button>
-                    <button type="button" onclick="applyToolSelection('ocr')"
+                    <button type="button" onclick="applyToolSelection('ocr')" data-tool="ocr" aria-pressed="false"
                         class="bg-[#1e1f20] hover:bg-[#333537] border border-[#333537] text-[#c4c7c5] text-sm px-4 py-2 rounded-full transition-colors flex items-center gap-2">
                         <i class="ph ph-scan text-[#d96570]"></i> Extract Text (OCR)
                     </button>
-                    <button type="button" onclick="applyToolSelection('rag')"
+                    <button type="button" onclick="applyToolSelection('vector_db')" data-tool="vector_db" aria-pressed="false"
                         class="bg-[#1e1f20] hover:bg-[#333537] border border-[#333537] text-[#c4c7c5] text-sm px-4 py-2 rounded-full transition-colors flex items-center gap-2">
                         <i class="ph ph-database text-[#f4b400]"></i> Query Vector DB
                     </button>
-                    <button type="button" onclick="applyToolSelection('langsmith')"
+                    <button type="button" onclick="applyToolSelection('langsmith_review')" data-tool="langsmith_review" aria-pressed="false"
                         class="bg-[#1e1f20] hover:bg-[#333537] border border-[#333537] text-[#c4c7c5] text-sm px-4 py-2 rounded-full transition-colors hidden sm:flex items-center gap-2">
                         Review LangSmith
                     </button>
@@ -307,6 +396,16 @@
         // State management
         let sidebarOpen = false;
         let toolsOpen = false;
+        // Selected tools: only the NAME is shown to the user (Tools
+        // button + highlighted chip). The instruction for each tool is
+        // added by the backend; it never enters the input box.
+        const selectedTools = new Set();
+        const TOOL_LABELS = {
+            internet_search: 'Internet Search',
+            ocr: 'Extract Text (OCR)',
+            vector_db: 'Query Vector DB',
+            langsmith_review: 'Review LangSmith'
+        };
         let proOpen = false;
 
         // Elements
@@ -324,6 +423,14 @@
         const isLocalDevelopment = location.protocol === 'file:' ||
             ['localhost', '127.0.0.1'].includes(location.hostname);
         const API_BASE_URL = isLocalDevelopment ? 'http://localhost:8000' : '';
+        // ---- Supabase config: OWNER FILLS THESE TWO VALUES ----
+        // Supabase Dashboard -> Project Settings -> API: copy "Project URL"
+        // and the "anon public" key. The anon key is safe to publish ONLY
+        // because Row Level Security (Backend/supabase_schema.sql) limits
+        // every user to their own rows. NEVER paste the service-role
+        // secret key here. Leave both empty to run guest-only.
+        const SUPABASE_URL = 'https://yuurynyknsrzwtrmkgam.supabase.co';
+        const SUPABASE_ANON_KEY = 'sb_publishable_EqyYJSb-x_RKpLenhhsV1A_U1uV5IvG';   // publishable key (public-safe with RLS)
         let selectedImageBase64 = null;
         let selectedImageMimeType = null;
         let selectedImageName = null;
@@ -352,7 +459,7 @@
             return value;
         }
 
-        const chatSessionId = getOrCreateSessionId();
+        let chatSessionId = getOrCreateSessionId();
 
         function escapeHtml(text) {
             return String(text)
@@ -368,11 +475,134 @@
             if (node.tagName === 'IMG') { node.setAttribute('loading','lazy'); node.setAttribute('decoding','async'); }
         });
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        function scrollChat(force=false){ const m=document.querySelector('main > div.overflow-y-auto'); if(!m) return; const near=m.scrollHeight-m.scrollTop-m.clientHeight<240; if(force||near) m.scrollTo({top:m.scrollHeight,behavior:reducedMotion?'auto':'smooth'}); }
-        function addCopyBtn(wrap, text){ const b=document.createElement('button'); b.type='button'; b.className='copy-btn text-[11px] text-[#c4c7c5] hover:text-white px-2 py-1 rounded-full hover:bg-[#333537]'; b.textContent='Copy'; b.setAttribute('aria-label','Copy response'); b.onclick=async()=>{ try{await navigator.clipboard.writeText(text); b.textContent='Copied'; setTimeout(()=>b.textContent='Copy',1400);}catch(_){b.textContent='Copy failed';} }; wrap.appendChild(b); }
+        // Stick-to-bottom: auto-scroll on new messages only while the user
+        // is already near the bottom; never yank them down while they are
+        // reading earlier messages.
+        const chatScroll = document.getElementById('chat-scroll');
+        let stickToBottom = true;
+        if (chatScroll) chatScroll.addEventListener('scroll', () => {
+            stickToBottom = chatScroll.scrollHeight - chatScroll.scrollTop - chatScroll.clientHeight < 160;
+        }, { passive: true });
+        function scrollChat(force=false){ if(!chatScroll) return; if(force||stickToBottom){ chatScroll.scrollTo({top:chatScroll.scrollHeight,behavior:reducedMotion?'auto':'smooth'}); stickToBottom=true; } }
+        async function copyTextToClipboard(text){
+            try { await navigator.clipboard.writeText(text); return true; }
+            catch (_) {
+                const ta=document.createElement('textarea'); ta.value=text;
+                ta.style.position='fixed'; ta.style.opacity='0';
+                document.body.appendChild(ta); ta.select();
+                let ok=false; try { ok=document.execCommand('copy'); } catch (_e) {}
+                ta.remove(); return ok;
+            }
+        }
+        // Full-answer copy: small button under every assistant answer,
+        // always visible (mobile has no hover), copies the whole answer.
+        function addCopyBtn(wrap, text){
+            const b=document.createElement('button'); b.type='button';
+            b.className='copy-btn inline-flex items-center gap-1.5 text-[11px] text-[#c4c7c5] hover:text-white px-2.5 py-1.5 mt-1 rounded-full hover:bg-[#333537] min-h-[32px]';
+            b.innerHTML='<i class="ph ph-copy text-sm pointer-events-none"></i><span class="pointer-events-none">Copy answer</span>';
+            b.setAttribute('aria-label','Copy full answer');
+            b.onclick=async()=>{
+                const ok=await copyTextToClipboard(text);
+                b.innerHTML=ok
+                    ? '<i class="ph ph-check text-sm pointer-events-none"></i><span class="pointer-events-none">Copied</span>'
+                    : '<span class="pointer-events-none">Copy failed</span>';
+                b.classList.toggle('copied', ok);
+                setTimeout(()=>{ b.innerHTML='<i class="ph ph-copy text-sm pointer-events-none"></i><span class="pointer-events-none">Copy answer</span>'; b.classList.remove('copied'); },1600);
+            };
+            wrap.appendChild(b);
+        }
+        // Per-code-box copy: wrap each fenced code block in a console-style
+        // box with its own copy icon (top-right) copying ONLY that block.
+        function enhanceCodeBlocks(root){
+            if(!root) return;
+            root.querySelectorAll('pre').forEach(pre=>{
+                if(pre.parentElement && pre.parentElement.classList.contains('code-box')) return;
+                const box=document.createElement('div'); box.className='code-box';
+                pre.parentNode.insertBefore(box, pre); box.appendChild(pre);
+                const b=document.createElement('button'); b.type='button'; b.className='code-copy-btn';
+                b.innerHTML='<i class="ph ph-copy text-base pointer-events-none"></i>';
+                b.setAttribute('aria-label','Copy code'); b.title='Copy';
+                b.onclick=async()=>{
+                    const ok=await copyTextToClipboard(pre.innerText.replace(/\n$/,''));
+                    b.innerHTML=ok ? '<i class="ph ph-check text-base pointer-events-none"></i>'
+                                   : '<i class="ph ph-warning text-base pointer-events-none"></i>';
+                    b.classList.toggle('copied', ok);
+                    setTimeout(()=>{ b.innerHTML='<i class="ph ph-copy text-base pointer-events-none"></i>'; b.classList.remove('copied'); },1600);
+                };
+                box.appendChild(b);
+            });
+        }
+        // Safe hand-rolled markdown, used when the marked/DOMPurify CDN is
+        // unavailable (previously that fell back to plain text — bold,
+        // tables and links stopped rendering). HTML is escaped FIRST, so
+        // model output can never inject markup; only the tags generated
+        // here are emitted. Links allow http/https/mailto only.
+        function fallbackMarkdown(text) {
+            const codeBlocks = [];
+            let src = String(text || '').replace(/```(\w*)\n?([\s\S]*?)```/g, (m, lang, code) => {
+                codeBlocks.push(`<pre><code>${escapeHtml(code.replace(/\n$/, ''))}</code></pre>`);
+                return `\u0000CODE${codeBlocks.length - 1}\u0000`;
+            });
+            const inline = (line) => {
+                let s = escapeHtml(line);
+                s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+                s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g,
+                    '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+                s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+                s = s.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+                s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+                s = s.replace(/(^|[^_\w])_([^_\n]+)_/g, '$1<em>$2</em>');
+                s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+                return s;
+            };
+            const lines = src.split('\n');
+            const out = [];
+            let listType = null, para = [];
+            const flushPara = () => { if (para.length) { out.push(`<p>${para.map(inline).join('<br>')}</p>`); para = []; } };
+            const closeList = () => { if (listType) { out.push(`</${listType}>`); listType = null; } };
+            const isTableRow = (l) => /^\s*\|.*\|\s*$/.test(l);
+            const isTableSep = (l) => /^\s*\|?[\s:|-]+\|?\s*$/.test(l) && l.includes('-');
+            const cells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
+                const codeRef = line.trim().match(/^\u0000CODE(\d+)\u0000$/);
+                if (codeRef) { flushPara(); closeList(); out.push(codeBlocks[Number(codeRef[1])]); continue; }
+                if (isTableRow(line) && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+                    flushPara(); closeList();
+                    const head = cells(line); i += 2; const rows = [];
+                    while (i < lines.length && isTableRow(lines[i])) { rows.push(cells(lines[i])); i++; }
+                    i--;
+                    out.push('<div class="table-wrap"><table><thead><tr>' +
+                        head.map(c => `<th>${inline(c)}</th>`).join('') + '</tr></thead><tbody>' +
+                        rows.map(r => '<tr>' + r.map(c => `<td>${inline(c)}</td>`).join('') + '</tr>').join('') +
+                        '</tbody></table></div>');
+                    continue;
+                }
+                const heading = line.match(/^(#{1,6})\s+(.*)$/);
+                if (heading) { flushPara(); closeList(); const n = Math.min(heading[1].length, 4); out.push(`<h${n}>${inline(heading[2])}</h${n}>`); continue; }
+                if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { flushPara(); closeList(); out.push('<hr>'); continue; }
+                const quote = line.match(/^\s*>\s?(.*)$/);
+                if (quote) { flushPara(); closeList(); out.push(`<blockquote>${inline(quote[1])}</blockquote>`); continue; }
+                const bullet = line.match(/^\s*[-*+]\s+(.*)$/);
+                const numbered = line.match(/^\s*\d+[.)]\s+(.*)$/);
+                if (bullet || numbered) {
+                    flushPara();
+                    const type = bullet ? 'ul' : 'ol';
+                    if (listType !== type) { closeList(); out.push(`<${type}>`); listType = type; }
+                    out.push(`<li>${inline((bullet || numbered)[1])}</li>`);
+                    continue;
+                }
+                if (!line.trim()) { flushPara(); closeList(); continue; }
+                closeList(); para.push(line);
+            }
+            flushPara(); closeList();
+            return out.join('\n');
+        }
+
         function formatAssistantContent(text) {
             const raw = String(text || '');
-            if (window.marked) {
+            if (window.marked && window.DOMPurify) {
+              try {
                 marked.setOptions({ breaks: true, gfm: true });
                 let html = marked.parse(raw);
                 html = html.replace(/<table>/g, '<div class="table-wrap"><table>').replace(/<\/table>/g, '</table></div>');
@@ -387,10 +617,10 @@
                     }
                     return `<a href="${href}" target="_blank" rel="noopener noreferrer">${t}</a>`;
                 });
-                return window.DOMPurify ? DOMPurify.sanitize(html,{USE_PROFILES:{html:true},FORBID_TAGS:['style','form','iframe','object','embed','base'],FORBID_ATTR:['style','onerror','onclick','onload']}) : escapeHtml(raw).replace(/\n/g, '<br>');
+                return DOMPurify.sanitize(html,{USE_PROFILES:{html:true},FORBID_TAGS:['style','form','iframe','object','embed','base'],FORBID_ATTR:['style','onerror','onclick','onload']});
+              } catch (_e) { /* fall through to safe fallback below */ }
             }
-            const escaped = escapeHtml(raw);
-            return escaped.replace(/\n/g, '<br>');
+            return fallbackMarkdown(raw);
         }
 
         function appendUserMessage(content) {
@@ -415,6 +645,7 @@
                     ${formatAssistantContent(content)}
                 </div></div>
             `;
+            enhanceCodeBlocks(assistantDiv);
             addCopyBtn(assistantDiv.querySelector('.min-w-0'), String(content||''));
             chatContainer.appendChild(assistantDiv);
         }
@@ -580,8 +811,7 @@
                     }
                 }
 
-                const mainContent = document.querySelector('main > div.overflow-y-auto');
-                mainContent.scrollTop = mainContent.scrollHeight;
+                scrollChat(true);
                 historyHydrated = true;
             } catch (err) {
                 console.warn('Could not load previous chat history:', err);
@@ -652,57 +882,80 @@
             }
         }
 
+        // Tool chips toggle selection only. The input box is never
+        // filled with a prompt: the backend turns the selected tool
+        // name into the model instruction server-side.
+        function renderSelectedTools() {
+            document.querySelectorAll('[data-tool]').forEach((el) => {
+                const active = selectedTools.has(el.dataset.tool);
+                el.setAttribute('aria-pressed', active ? 'true' : 'false');
+                el.classList.toggle('bg-[#333537]', active);
+                el.classList.toggle('text-white', active);
+                el.classList.toggle('border-[#4285f4]', active);
+            });
+            const names = [...selectedTools].map(t => TOOL_LABELS[t] || t);
+            document.getElementById('tools-label').textContent =
+                names.length ? 'Tools: ' + names.join(', ') : 'Tools';
+            toolsBtn.classList.toggle('text-white', names.length > 0);
+        }
+
+        function setToolSelected(tool, selected) {
+            if (!TOOL_LABELS[tool]) return;
+            if (selected) selectedTools.add(tool); else selectedTools.delete(tool);
+            renderSelectedTools();
+        }
+
         function applyToolSelection(tool) {
-            const inputField = document.getElementById('chat-input');
-            const imageInput = document.getElementById('image-input');
-
-            if (tool === 'web-search') {
-                inputField.value = 'Search the web for: ';
-            } else if (tool === 'ocr') {
-                inputField.value = 'Extract text from this image';
-                if (imageInput) {
-                    imageInput.click();
-                }
-            } else if (tool === 'rag') {
-                inputField.value = 'Use project knowledge base to answer: ';
-            } else if (tool === 'langsmith') {
-                inputField.value = 'Summarize recent LangSmith trace insights';
+            if (!TOOL_LABELS[tool]) return;
+            const turningOn = !selectedTools.has(tool);
+            setToolSelected(tool, turningOn);
+            // OCR needs a file: open the picker on select (no text is
+            // put in the input box; empty text + attachment can send).
+            if (tool === 'ocr' && turningOn && !selectedImageBase64 && !selectedDocumentBase64) {
+                document.getElementById('image-input').click();
             }
-
-            inputField.focus();
-
-            toolsOpen = false;
-            toolsDropdown.classList.add('hidden');
-            toolsBtn.classList.remove('bg-[#333537]');
+            document.getElementById('chat-input').focus();
         }
 
         function startNewChat() {
+            if (currentUser) {
+                currentChatId = null;
+                chatSessionId = getOrCreateSessionId();
+                clearChatView();
+                renderChatList();
+                if (window.innerWidth < 768 && sidebarOpen) toggleSidebar();
+                document.getElementById('chat-input').focus();
+                return;
+            }
             localStorage.removeItem('chat_session_id');
             window.location.reload();
+        }
+        function clearChatView() {
+            const chatContainer = document.getElementById('chat-container');
+            chatContainer.querySelectorAll(':scope > div:not(#greeting)').forEach(el => el.remove());
+            const greeting = document.getElementById('greeting');
+            if (greeting) greeting.style.display = '';
+            userHasInteracted = false;
+            historyHydrated = true;
         }
 
         function handleSidebarFeature(feature) {
             const inputField = document.getElementById('chat-input');
             const greeting = document.getElementById('greeting');
-            const mainContent = document.querySelector('main > div.overflow-y-auto');
 
             if (greeting) {
                 greeting.style.display = 'none';
             }
 
             if (feature === 'langsmith') {
-                applyToolSelection('langsmith');
-                appendAssistantMessage('LangSmith mode selected. Opening LangSmith in a new tab.');
-                window.open('https://smith.langchain.com/', '_blank', 'noopener,noreferrer');
-                mainContent.scrollTop = mainContent.scrollHeight;
+                setToolSelected('langsmith_review', true);
+                inputField.focus();
                 return;
             }
 
             if (feature === 'rag') {
-                applyToolSelection('rag');
-                appendAssistantMessage('Vector DB (FAISS) mode selected. Type your question and press Send to query RAG.');
+                setToolSelected('vector_db', true);
                 inputField.focus();
-                mainContent.scrollTop = mainContent.scrollHeight;
                 return;
             }
 
@@ -711,7 +964,7 @@
                     toggleTools();
                 }
                 appendAssistantMessage('Active Agents panel opened. Choose Web Search, OCR, RAG, or LangSmith tool.');
-                mainContent.scrollTop = mainContent.scrollHeight;
+                scrollChat(true);
                 return;
             }
 
@@ -720,14 +973,14 @@
                     togglePro();
                 }
                 appendAssistantMessage('Settings opened. Choose Fast, Think, or Pro mode.');
-                mainContent.scrollTop = mainContent.scrollHeight;
+                scrollChat(true);
                 return;
             }
 
             if (feature === 'help') {
                 const helpText = 'Quick help: use Tools for Web Search/OCR/RAG, click Update location, and press Send after entering your prompt.';
                 appendAssistantMessage(helpText);
-                mainContent.scrollTop = mainContent.scrollHeight;
+                scrollChat(true);
             }
         }
 
@@ -887,11 +1140,297 @@
             }
         });
 
+
+        // ---- Supabase login + per-user saved chats ----
+        // Guest mode always works. When logged in, messages are saved
+        // straight to Supabase under Row Level Security (auth.uid() =
+        // user_id), so each user only ever sees their own chats. The
+        // backend /chat endpoint stays stateless for answers; no raw
+        // user_id is ever trusted by the server.
+        const supabaseClient = (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase)
+            ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+            : null;
+        let currentUser = null;
+        let currentChatId = null;
+        let userChats = [];
+        const authStatusEl = document.getElementById('auth-status');
+        function authSetStatus(text, isError=false) {
+            authStatusEl.textContent = text || '';
+            authStatusEl.className = 'text-[11px] ' + (isError ? 'text-red-400' : 'text-[#c4c7c5]');
+        }
+        function renderAuthState() {
+            const out = document.getElementById('auth-logged-out');
+            const inn = document.getElementById('auth-logged-in');
+            if (currentUser) {
+                out.classList.add('hidden'); inn.classList.remove('hidden');
+                document.getElementById('user-email').textContent = currentUser.email || 'Signed in';
+                const avatar = document.getElementById('user-avatar');
+                const avatarUrl = currentUser.user_metadata && currentUser.user_metadata.avatar_url;
+                if (avatarUrl) avatar.innerHTML = `<img src="${escapeHtml(avatarUrl)}" alt="" class="w-full h-full object-cover" referrerpolicy="no-referrer">`;
+                else avatar.textContent = (currentUser.email || 'U').trim().charAt(0).toUpperCase();
+            } else {
+                out.classList.remove('hidden'); inn.classList.add('hidden');
+                document.getElementById('chat-list').innerHTML =
+                    '<p class="text-xs text-[#c4c7c5] px-3 py-1">Sign in to see your saved chats.</p>';
+                if (!supabaseClient) authSetStatus('Login is not set up yet (Supabase config missing). Guest chat works as usual.');
+            }
+        }
+        function chatTitleFrom(text) {
+            const t = String(text || '').trim().replace(/\s+/g, ' ');
+            return t.length > 48 ? t.slice(0, 48) + '…' : (t || 'New chat');
+        }
+        function renderChatList() {
+            const list = document.getElementById('chat-list');
+            if (!currentUser) return;
+            if (!userChats.length) {
+                list.innerHTML = '<p class="text-xs text-[#c4c7c5] px-3 py-1">No saved chats yet. Send a message and it will be saved here.</p>';
+                return;
+            }
+            list.innerHTML = userChats.map(chat => `
+                <div class="flex items-center gap-1 px-2 py-1 rounded-full ${chat.id === currentChatId ? 'bg-[#333537]' : 'hover:bg-[#2a2b2c]'}">
+                    <button type="button" data-open-chat="${chat.id}"
+                        class="flex-1 min-w-0 text-left px-2 py-1.5 text-[13px] text-[#e3e3e3] truncate" title="${escapeHtml(chat.title)}">${escapeHtml(chat.title)}</button>
+                    <button type="button" data-delete-chat="${chat.id}" data-chat-title="${escapeHtml(chat.title)}"
+                        class="p-1.5 rounded-full hover:bg-[#3c4043] text-[#c4c7c5] hover:text-red-400 shrink-0"
+                        title="Delete chat" aria-label="Delete chat ${escapeHtml(chat.title)}">
+                        <i class="ph ph-trash text-base pointer-events-none"></i>
+                    </button>
+                </div>`).join('');
+            list.querySelectorAll('[data-open-chat]').forEach(b =>
+                b.addEventListener('click', () => openChat(b.dataset.openChat)));
+            list.querySelectorAll('[data-delete-chat]').forEach(b =>
+                b.addEventListener('click', () => deleteChat(b.dataset.deleteChat, b.dataset.chatTitle)));
+        }
+        async function loadUserChats() {
+            if (!supabaseClient || !currentUser) return;
+            const { data, error } = await supabaseClient
+                .from('chats').select('id,title,created_at,updated_at')
+                .order('updated_at', { ascending: false }).limit(100);
+            if (error) { authSetStatus('Could not load your chats: ' + error.message, true); return; }
+            userChats = data || [];
+            renderChatList();
+        }
+        async function openChat(chatId) {
+            if (!supabaseClient || !currentUser) return;
+            const { data, error } = await supabaseClient
+                .from('messages').select('role,content,created_at')
+                .eq('chat_id', chatId).order('created_at', { ascending: true });
+            if (error) { authSetStatus('Could not open chat: ' + error.message, true); return; }
+            currentChatId = chatId;
+            chatSessionId = chatId; // backend history keyed per chat
+            clearChatView();
+            userHasInteracted = true;
+            const greeting = document.getElementById('greeting');
+            if (greeting && data.length) greeting.style.display = 'none';
+            for (const m of data) {
+                if (m.role === 'user') appendUserMessage(m.content || '');
+                else appendAssistantMessage(m.content || '');
+            }
+            renderChatList();
+            scrollChat(true);
+            if (window.innerWidth < 768 && sidebarOpen) toggleSidebar();
+        }
+        async function deleteChat(chatId, title) {
+            if (!supabaseClient || !currentUser) return;
+            if (!window.confirm(`Delete chat "${title}"?`)) return;
+            const { error } = await supabaseClient.from('chats').delete().eq('id', chatId);
+            if (error) { authSetStatus('Delete failed: ' + error.message, true); return; }
+            userChats = userChats.filter(c => c.id !== chatId);
+            if (currentChatId === chatId) { currentChatId = null; clearChatView(); }
+            renderChatList();
+        }
+        async function ensureCurrentChat(firstMessage) {
+            if (!supabaseClient || !currentUser || currentChatId) return;
+            const { data, error } = await supabaseClient.from('chats')
+                .insert({ user_id: currentUser.id, title: chatTitleFrom(firstMessage) })
+                .select('id,title,created_at,updated_at').single();
+            if (error) { authSetStatus('Chat could not be saved: ' + error.message, true); return; }
+            currentChatId = data.id;
+            chatSessionId = data.id;
+            userChats.unshift(data);
+            renderChatList();
+        }
+        async function saveMessageToSupabase(role, content) {
+            if (!supabaseClient || !currentUser || !currentChatId) return;
+            const { error } = await supabaseClient.from('messages')
+                .insert({ chat_id: currentChatId, user_id: currentUser.id, role, content: String(content || '') });
+            if (error) authSetStatus('Message could not be saved: ' + error.message, true);
+            else loadUserChats(); // refresh order/titles quietly
+        }
+        async function handleAuthResult(promise, successText) {
+            authSetStatus('Please wait…');
+            const { data, error } = await promise;
+            if (error) { authSetStatus(error.message, true); return; }
+            if (data && data.user && !data.session) {
+                authSetStatus('Check your email to confirm your account, then sign in.');
+                return;
+            }
+            authSetStatus(successText || '');
+        }
+        document.getElementById('auth-signin-btn').addEventListener('click', () => {
+            if (!supabaseClient) { authSetStatus('Login is not set up yet (Supabase config missing).', true); return; }
+            handleAuthResult(supabaseClient.auth.signInWithPassword({
+                email: document.getElementById('auth-email').value.trim(),
+                password: document.getElementById('auth-password').value
+            }), 'Signed in.');
+        });
+        document.getElementById('auth-signup-btn').addEventListener('click', () => {
+            if (!supabaseClient) { authSetStatus('Login is not set up yet (Supabase config missing).', true); return; }
+            handleAuthResult(supabaseClient.auth.signUp({
+                email: document.getElementById('auth-email').value.trim(),
+                password: document.getElementById('auth-password').value
+            }), 'Account created.');
+        });
+        document.getElementById('auth-google-btn').addEventListener('click', async () => {
+            if (!supabaseClient) { authSetStatus('Login is not set up yet (Supabase config missing).', true); return; }
+            // Owner must enable Google provider in Supabase Dashboard ->
+            // Authentication -> Providers, and add this site's URL under
+            // Authentication -> URL Configuration -> Redirect URLs.
+            const { error } = await supabaseClient.auth.signInWithOAuth({
+                provider: 'google',
+                options: { redirectTo: window.location.origin + window.location.pathname }
+            });
+            if (error) authSetStatus(error.message, true);
+        });
+        document.getElementById('auth-logout-btn').addEventListener('click', async () => {
+            if (supabaseClient) await supabaseClient.auth.signOut();
+        });
+        async function initAuth() {
+            renderAuthState();
+            if (!supabaseClient) { loadConversationHistory(); return; }
+            const { data } = await supabaseClient.auth.getSession();
+            currentUser = data && data.session ? data.session.user : null;
+            renderAuthState();
+            if (currentUser) {
+                await loadUserChats();
+                if (userChats.length && !userHasInteracted) await openChat(userChats[0].id);
+            } else {
+                loadConversationHistory(); // guest history, as before
+            }
+            supabaseClient.auth.onAuthStateChange(async (_event, session) => {
+                const wasUser = currentUser;
+                currentUser = session ? session.user : null;
+                renderAuthState();
+                if (currentUser && (!wasUser || wasUser.id !== currentUser.id)) {
+                    authSetStatus('Signed in. Your chats are saved to your account.');
+                    await loadUserChats();
+                    if (userChats.length && !currentChatId) await openChat(userChats[0].id);
+                }
+                if (!currentUser && wasUser) {
+                    currentChatId = null; userChats = []; clearChatView();
+                    authSetStatus('Logged out. Guest chat still works.');
+                }
+            });
+        }
+
+        // ---- Knowledge Base (left sidebar, admin-managed RAG documents) ----
+        const kbListEl = document.getElementById('kb-doc-list');
+        const kbStatusEl = document.getElementById('kb-status');
+        const kbPasswordEl = document.getElementById('kb-admin-password');
+        const kbFileEl = document.getElementById('kb-file-input');
+        const kbUploadBtn = document.getElementById('kb-upload-btn');
+        let kbAdminConfigured = true;
+        // Password kept in sessionStorage only (tab session), never
+        // localStorage, and sent only as a header to /kb endpoints.
+        kbPasswordEl.value = sessionStorage.getItem('kb_admin_password') || '';
+        kbPasswordEl.addEventListener('input', () => {
+            if (kbPasswordEl.value) sessionStorage.setItem('kb_admin_password', kbPasswordEl.value);
+            else sessionStorage.removeItem('kb_admin_password');
+        });
+        function kbSetStatus(text, isError=false) {
+            kbStatusEl.textContent = text;
+            kbStatusEl.className = 'text-[11px] ' + (isError ? 'text-red-400' : 'text-[#c4c7c5]');
+        }
+        function kbHeaders() {
+            return kbPasswordEl.value ? { 'X-KB-Admin-Password': kbPasswordEl.value } : {};
+        }
+        function renderKbDocuments(documents) {
+            if (!documents.length) {
+                kbListEl.innerHTML = '<p class="text-xs text-[#c4c7c5]">No documents yet. Upload a policy PDF/TXT/MD to answer from it.</p>';
+                return;
+            }
+            kbListEl.innerHTML = documents.map(doc => `
+                <div class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-[#333537]">
+                    <i class="ph ph-file-text text-lg text-blue-400 shrink-0"></i>
+                    <span class="flex-1 min-w-0">
+                        <span class="block truncate text-[13px]">${escapeHtml(doc.name)}</span>
+                        <span class="block text-[10px] text-[#c4c7c5]">${escapeHtml(doc.status)} · ${doc.chunk_count} chunks · ${Math.max(1, Math.round(doc.size_bytes / 1024))} KB</span>
+                    </span>
+                    <button type="button" data-kb-delete="${doc.id}" data-kb-name="${escapeHtml(doc.name)}"
+                        class="p-1.5 rounded-full hover:bg-[#3c4043] text-[#c4c7c5] hover:text-red-400 shrink-0"
+                        title="Delete document (admin)" aria-label="Delete ${escapeHtml(doc.name)}"
+                        ${kbAdminConfigured ? '' : 'disabled'}>
+                        <i class="ph ph-trash text-base pointer-events-none"></i>
+                    </button>
+                </div>`).join('');
+            kbListEl.querySelectorAll('[data-kb-delete]').forEach(btn => {
+                btn.addEventListener('click', () => deleteKbDocument(btn.dataset.kbDelete, btn.dataset.kbName));
+            });
+        }
+        async function loadKbDocuments() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/kb/documents`);
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(data.error || 'Could not load documents.');
+                kbAdminConfigured = data.admin_configured !== false;
+                renderKbDocuments(Array.isArray(data.documents) ? data.documents : []);
+                kbUploadBtn.disabled = !kbAdminConfigured;
+                kbPasswordEl.disabled = !kbAdminConfigured;
+                kbUploadBtn.classList.toggle('opacity-50', !kbAdminConfigured);
+                if (!kbAdminConfigured) {
+                    kbSetStatus('Admin upload is disabled on the server (KB_ADMIN_PASSWORD is not set). Visitors can still ask questions.', true);
+                }
+            } catch (err) {
+                kbListEl.innerHTML = '<p class="text-xs text-[#c4c7c5]">Knowledge Base unavailable right now.</p>';
+                kbSetStatus(String(err.message || err), true);
+            }
+        }
+        async function deleteKbDocument(id, name) {
+            if (!kbPasswordEl.value) { kbSetStatus('Enter the admin password first.', true); kbPasswordEl.focus(); return; }
+            if (!window.confirm(`Delete "${name}" from the Knowledge Base?`)) return;
+            kbSetStatus('Deleting…');
+            try {
+                const response = await fetch(`${API_BASE_URL}/kb/documents/${encodeURIComponent(id)}`, {
+                    method: 'DELETE', headers: kbHeaders()
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(data.error || 'Delete failed.');
+                kbSetStatus(`Deleted ${name}.`);
+                await loadKbDocuments();
+            } catch (err) { kbSetStatus(String(err.message || err), true); }
+        }
+        kbUploadBtn.addEventListener('click', () => {
+            if (!kbAdminConfigured) { kbSetStatus('Admin upload is disabled on the server (KB_ADMIN_PASSWORD is not set).', true); return; }
+            if (!kbPasswordEl.value) { kbSetStatus('Enter the admin password first.', true); kbPasswordEl.focus(); return; }
+            kbFileEl.click();
+        });
+        kbFileEl.addEventListener('change', async () => {
+            const file = kbFileEl.files && kbFileEl.files[0];
+            kbFileEl.value = '';
+            if (!file) return;
+            if (file.size > 5 * 1024 * 1024) { kbSetStatus('File too large. Maximum 5MB.', true); return; }
+            kbSetStatus(`Uploading ${file.name}…`);
+            kbUploadBtn.disabled = true;
+            try {
+                const form = new FormData();
+                form.append('file', file);
+                const response = await fetch(`${API_BASE_URL}/kb/documents`, {
+                    method: 'POST', headers: kbHeaders(), body: form
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(data.error || 'Upload failed.');
+                kbSetStatus(`Indexed ${data.document.name} (${data.document.chunk_count} chunks). Ask a question to use it.`);
+                await loadKbDocuments();
+            } catch (err) { kbSetStatus(String(err.message || err), true); }
+            finally { kbUploadBtn.disabled = !kbAdminConfigured; }
+        });
+        loadKbDocuments();
+
         // Trigger resize event on load to set initial correct state
         window.dispatchEvent(new Event('resize'));
         applyProSelection(selectedProMode);
         restoreSavedLocation();
-        loadConversationHistory();
+        initAuth();
 
         let isSending=false, _inputTimer=null;
         document.getElementById('chat-input').addEventListener('input',(e)=>{
@@ -905,10 +1444,10 @@
         // Progressive reveal: each partial render is re-sanitized; code/tables/long text render instantly.
         function revealAssistant(el, text){
             const raw=String(text||'');
-            if(reducedMotion || raw.length>2500 || raw.includes('```') || /^\|.*\|$/m.test(raw)){ el.innerHTML=formatAssistantContent(raw); return; }
+            if(reducedMotion || raw.length>2500 || raw.includes('```') || /^\|.*\|$/m.test(raw)){ el.innerHTML=formatAssistantContent(raw); enhanceCodeBlocks(el); return; }
             const words=raw.split(/(\s+)/); let i=0; const step=Math.max(2,Math.ceil(words.length/45));
             const tick=()=>{ i=Math.min(words.length,i+step); el.innerHTML=formatAssistantContent(words.slice(0,i).join('')); scrollChat();
-                if(i<words.length) setTimeout(tick,18); else el.innerHTML=formatAssistantContent(raw); };
+                if(i<words.length) setTimeout(tick,18); else { el.innerHTML=formatAssistantContent(raw); enhanceCodeBlocks(el); } };
             tick();
         }
         // Chat logic
@@ -931,14 +1470,21 @@
                 greeting.style.display = 'none';
             }
 
-            // Append User Message
-            const userVisibleMessage = message || 'Analyze this image';
+            // Append User Message: only what the user typed (plus the
+            // attachment name). A selected tool adds no visible text;
+            // its instruction is added by the backend. Empty text with
+            // an attachment (e.g. OCR) is a valid send.
+            const userVisibleMessage = message;
             const userContentToShow = selectedImageName
-                ? `${userVisibleMessage}\n[Image: ${selectedImageName}]`
+                ? `${userVisibleMessage}\n[Image: ${selectedImageName}]`.trim()
                 : selectedDocumentName
-                    ? `${userVisibleMessage}\n[PDF: ${selectedDocumentName}]`
+                    ? `${userVisibleMessage}\n[PDF: ${selectedDocumentName}]`.trim()
                     : userVisibleMessage;
             appendUserMessage(userContentToShow);
+            // Logged in: create the saved chat on first message and store
+            // the user message (RLS keeps it private to this user).
+            await ensureCurrentChat(userVisibleMessage || selectedImageName || selectedDocumentName || 'New chat');
+            await saveMessageToSupabase('user', userContentToShow); // awaited so message order is correct
             
             // Clear input
             inputField.value = '';
@@ -953,9 +1499,8 @@
             `;
             chatContainer.appendChild(agentLoadingDiv);
 
-            // Scroll to bottom
-            const mainContent = document.querySelector('main > div.overflow-y-auto');
-            mainContent.scrollTop = mainContent.scrollHeight;
+            // Scroll to bottom (user just sent, so force)
+            scrollChat(true);
 
             try {
                 // Call FastAPI backend
@@ -965,6 +1510,8 @@
                     body: JSON.stringify({
                         message: userVisibleMessage,
                         session_id: chatSessionId,
+                        mode: selectedProMode, // fast | think | pro (selector)
+                        tools: [...selectedTools], // tool names only; backend adds instructions
                         user_location_primary: detectedLocationPrimary,
                         user_location_secondary: detectedLocationSecondary,
                         user_latitude: detectedLatitude ? Number(detectedLatitude) : null,
@@ -994,6 +1541,7 @@
                         <div class="min-w-0 flex-1"><div class="text-[#e3e3e3] prose prose-invert max-w-none min-w-0"></div></div>`;
                     revealAssistant(agentLoadingDiv.querySelector('.prose'), text);
                     addCopyBtn(agentLoadingDiv.querySelector('.min-w-0'), text);
+                    saveMessageToSupabase('assistant', text);
                 }
             } catch (error) {
                 clearSelectedFile(); shakeInput();

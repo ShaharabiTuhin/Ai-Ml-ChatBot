@@ -7,7 +7,8 @@ Layers from the 31 Dec 2026 audit (DevMonk 7-layer reel):
   1 system prompt   - in main.py build_context_prompt / build_pdf_prompt
   2 RAG             - in main.py (FAISS)
   3 MCP tools       - intentionally absent: public chatbot, no actions
-  4 permission/RBAC - intentionally absent: no private data to protect
+  4 permission/RBAC - Knowledge Base admin password in Backend/kb.py
+                      (added 2026-12-31 when private policy data arrived)
   5 guardrails      - prompt-injection instructions in main.py + output
                       check here (check_output)
   6 cache + router  - here (AnswerCache, choose_route)
@@ -140,6 +141,7 @@ class _CacheEntry:
     answer: str
     stored_at: float
     tokens: set = field(default_factory=set)
+    mode: str = "auto"
 
 
 class AnswerCache:
@@ -172,11 +174,14 @@ class AnswerCache:
     def _expired(self, entry: _CacheEntry, now: float) -> bool:
         return now - entry.stored_at > self.ttl
 
-    def get(self, question: str) -> Optional[str]:
+    def get(self, question: str, mode: Optional[str] = None) -> Optional[str]:
         if not is_cacheable_question(question):
             return None
+        mode = normalize_mode(mode)
         now = time.time()
-        key = normalize_question(question)
+        # Mode is part of the key: a Fast answer must never serve a Pro
+        # request (and vice versa); "auto" is its own bucket.
+        key = f"{mode}\x00{normalize_question(question)}"
         entry = self._entries.get(key)
         if entry is not None:
             if self._expired(entry, now):
@@ -190,6 +195,8 @@ class AnswerCache:
         question_tokens = _tokens(key)
         if len(question_tokens) >= 3:
             for cached_key, cached in list(self._entries.items()):
+                if cached.mode != mode:
+                    continue
                 if self._expired(cached, now):
                     del self._entries[cached_key]
                     continue
@@ -209,17 +216,29 @@ class AnswerCache:
         logger.info("cache miss q=%r hits=%d misses=%d", key[:80], self.hits, self.misses)
         return None
 
-    def put(self, question: str, answer: str) -> bool:
+    def put(self, question: str, answer: str, mode: Optional[str] = None) -> bool:
         if not is_cacheable_question(question) or not is_cacheable_answer(answer):
             return False
-        key = normalize_question(question)
+        mode = normalize_mode(mode)
+        normalized = normalize_question(question)
+        key = f"{mode}\x00{normalized}"
         self._entries[key] = _CacheEntry(
-            answer=answer, stored_at=time.time(), tokens=_tokens(key)
+            answer=answer, stored_at=time.time(),
+            tokens=_tokens(normalized), mode=mode,
         )
         self._entries.move_to_end(key)
         while len(self._entries) > self.max_entries:
             self._entries.popitem(last=False)
         return True
+
+    def clear(self) -> int:
+        """Drop every cached answer (e.g. Knowledge Base changed, so answers
+        built on the old policy must not survive). Returns entries removed."""
+        removed = len(self._entries)
+        self._entries.clear()
+        if removed:
+            logger.info("answer cache cleared (%d entries)", removed)
+        return removed
 
     def stats(self) -> dict:
         total = self.hits + self.misses
@@ -255,11 +274,101 @@ _HARD_MARKERS = [
 _CODE_OR_MATH = re.compile(r"```|\bdef \b|\bclass \b|integral|derivative|equation|formula")
 
 
+MODES = ("fast", "think", "pro")
+
+
+def normalize_mode(mode: Optional[str]) -> str:
+    """User-selected selector mode; anything unknown = "auto" router."""
+    value = (mode or "").strip().lower()
+    return value if value in MODES else "auto"
+
+
+# ---------------------------------------------------------------------------
+# Tool selection (chips): the user picks a tool NAME; the instruction that
+# goes to the model lives here in the backend and is never shown in the
+# input box, saved as the user's message, or returned to the frontend.
+# ---------------------------------------------------------------------------
+
+TOOLS = ("internet_search", "ocr", "vector_db", "langsmith_review")
+
+_TOOL_ALIASES = {
+    "internet_search": "internet_search",
+    "internet-search": "internet_search",
+    "web_search": "internet_search",
+    "web-search": "internet_search",
+    "search": "internet_search",
+    "ocr": "ocr",
+    "extract_text": "ocr",
+    "vector_db": "vector_db",
+    "vector-db": "vector_db",
+    "rag": "vector_db",
+    "knowledge_base": "vector_db",
+    "langsmith_review": "langsmith_review",
+    "langsmith-review": "langsmith_review",
+    "langsmith": "langsmith_review",
+}
+
+# Backend-only model instructions per selected tool. Never send these to
+# the frontend: the user sees only the selected tool's name.
+TOOL_INSTRUCTIONS = {
+    "internet_search": (
+        "Tool selected: internet search. Search the web for current "
+        "information and base factual claims on the search results, "
+        "citing sources where available."
+    ),
+    "ocr": (
+        "Tool selected: OCR. Extract the visible text from the provided "
+        "image/document accurately and completely, preserving layout as "
+        "far as possible, then answer the user's question if they asked "
+        "one. If no image/document was provided, ask the user to upload "
+        "one instead of inventing text."
+    ),
+    "vector_db": (
+        "Tool selected: vector database / knowledge base. Answer from "
+        "the retrieved RAG/Knowledge Base context only; cite the source "
+        "document name for facts you use, and say clearly if the "
+        "retrieved context does not contain the answer instead of "
+        "guessing from general knowledge."
+    ),
+    "langsmith_review": (
+        "Tool selected: LangSmith review. This request is traced in "
+        "LangSmith; answer with a concise review of the tracing/"
+        "observability setup for this chatbot (what is traced, what to "
+        "check in recent runs, latency/error signals to watch) and note "
+        "that live trace data itself is viewed in the LangSmith "
+        "dashboard, not invented here."
+    ),
+}
+
+
+def normalize_tools(tools) -> list:
+    """Canonical selected-tool list; unknown values ignored safely.
+
+    Accepts a list/tuple/set of names (or a single string / None from
+    old clients). Order follows TOOLS, duplicates removed.
+    """
+    if tools is None:
+        return []
+    if isinstance(tools, str):
+        tools = [tools]
+    try:
+        requested = {_TOOL_ALIASES.get(str(t).strip().lower()) for t in tools}
+    except TypeError:
+        return []
+    return [tool for tool in TOOLS if tool in requested]
+
+
+def tool_instructions(tools) -> list:
+    """Backend-only instruction lines for the selected tools."""
+    return [TOOL_INSTRUCTIONS[tool] for tool in normalize_tools(tools)]
+
+
 @dataclass
 class Route:
     name: str          # "fast" | "strong"
     model: str
     reason: str
+    mode: str = "auto"  # "fast" | "think" | "pro" | "auto"
 
 
 def strong_model() -> str:
@@ -270,6 +379,10 @@ def fast_model() -> str:
     return os.getenv("GROQ_FAST_MODEL", "").strip() or strong_model()
 
 
+def fast_model_configured() -> bool:
+    return bool(os.getenv("GROQ_FAST_MODEL", "").strip())
+
+
 def choose_route(
     message: str,
     *,
@@ -277,8 +390,28 @@ def choose_route(
     has_pdf: bool = False,
     use_search: bool = False,
     rag_context_chars: int = 0,
+    mode: Optional[str] = None,
 ) -> Route:
-    """Pick fast vs strong model for a text question. Pure + testable."""
+    """Pick fast vs strong model for a text question. Pure + testable.
+
+    An explicit user mode (selector: Fast Response / Think / Pro) always
+    overrides the auto-router. No/invalid mode = auto-router as before.
+    """
+    mode = normalize_mode(mode)
+    if mode == "fast":
+        if fast_model_configured():
+            return Route("fast", fast_model(),
+                         "user selected Fast Response", mode="fast")
+        return Route("fast", strong_model(),
+                     "user selected Fast Response but GROQ_FAST_MODEL is "
+                     "unset, falling back to GROQ_MODEL", mode="fast")
+    if mode == "pro":
+        return Route("strong", strong_model(),
+                     "user selected Pro", mode="pro")
+    if mode == "think":
+        return Route("strong", strong_model(),
+                     "user selected Think (strong model, deeper reasoning)",
+                     mode="think")
     if has_image or has_pdf:
         return Route("strong", strong_model(), "image/pdf input")
     if use_search:
