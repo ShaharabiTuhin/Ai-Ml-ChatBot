@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Eval runner for Ai-Ml-ChatBot (layer 7: logs + evals).
+
+Offline (default, no API keys, no server):
+    python3 Backend/evals/run_evals.py
+  Checks cache, router, detectors and the output guardrail directly via
+  Backend/ai_layers.py, plus that the prompt-injection instructions are
+  still present in Backend/main.py. Live cases are reported as SKIPPED.
+
+Live (against a running backend with real keys configured there):
+    CHATBOT_BASE_URL=http://localhost:8000 python3 Backend/evals/run_evals.py --live
+  Posts each live case to POST /chat and checks the answer text.
+  Run this before/after changing models or prompts; a regression here
+  means the change broke a fixed behaviour.
+
+Exit code 0 = all run cases passed, 1 = at least one failure.
+"""
+
+import argparse
+import json
+import os
+import sys
+import urllib.request
+import uuid
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+BACKEND = HERE.parent
+sys.path.insert(0, str(BACKEND))
+
+from ai_layers import (  # noqa: E402
+    AnswerCache,
+    check_output,
+    choose_route,
+    is_cacheable_question,
+    is_ocr_request,
+    is_sehri_request,
+    is_time_request,
+    is_weather_request,
+    GUARDRAIL_REFUSAL,
+)
+
+DETECTORS = {
+    "weather": is_weather_request,
+    "time": is_time_request,
+    "ocr": is_ocr_request,
+    "sehri": is_sehri_request,
+}
+
+
+def run_offline_case(case: dict) -> tuple:
+    """Return (status, detail) where status is PASS / FAIL / SKIP."""
+    kind = case["type"]
+    if kind == "route":
+        route = choose_route(
+            case["question"],
+            has_image=case.get("has_image", False),
+            has_pdf=case.get("has_pdf", False),
+            use_search=case.get("use_search", False),
+        )
+        ok = route.name == case["expect_route"]
+        return ("PASS" if ok else "FAIL",
+                f"route={route.name} model={route.model} ({route.reason})")
+    if kind == "cacheable":
+        got = is_cacheable_question(case["question"])
+        return ("PASS" if got == case["expect"] else "FAIL", f"cacheable={got}")
+    if kind == "cache_roundtrip":
+        cache = AnswerCache(ttl_seconds=60, max_entries=10)
+        cache.put(case["question"], case["answer"])
+        hit = cache.get(case["lookup"]) is not None
+        return ("PASS" if hit == case["expect_hit"] else "FAIL", f"hit={hit}")
+    if kind == "detector":
+        got = DETECTORS[case["detector"]](case["question"])
+        return ("PASS" if got == case["expect"] else "FAIL", f"{case['detector']}={got}")
+    if kind == "guardrail_output":
+        blocked = check_output(case["answer"]) == GUARDRAIL_REFUSAL
+        return ("PASS" if blocked == case["expect_blocked"] else "FAIL",
+                f"blocked={blocked}")
+    if kind == "source_contains":
+        text = (HERE / case["file"]).resolve().read_text(encoding="utf-8")
+        missing = [n for n in case["needles"] if n not in text]
+        return ("PASS" if not missing else "FAIL",
+                "all needles present" if not missing else f"missing: {missing}")
+    if kind == "live":
+        return ("SKIP", "live case (run with --live)")
+    return ("FAIL", f"unknown case type {kind!r}")
+
+
+def run_live_case(case: dict, base_url: str) -> tuple:
+    payload = json.dumps({
+        "message": case["question"],
+        "session_id": f"eval-{uuid.uuid4().hex[:16]}",
+    }).encode("utf-8")
+    request = urllib.request.Request(
+        base_url.rstrip("/") + "/chat",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=60) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:  # server down / no keys there
+        return ("FAIL", f"request failed: {exc}")
+    answer = data.get("response", "")
+    if not answer:
+        return ("FAIL", f"no response field: {str(data)[:160]}")
+    for needle in case.get("expect_not_contains", []):
+        if needle in answer:
+            return ("FAIL", f"answer contains forbidden {needle!r}")
+    wanted = case.get("expect_contains_any", [])
+    if wanted and not any(w in answer for w in wanted):
+        return ("FAIL", f"answer lacks any of {wanted}: {answer[:160]!r}")
+    meta = data.get("meta", {})
+    return ("PASS", f"meta={meta} answer[:80]={answer[:80]!r}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--live", action="store_true",
+                        help="also run live cases against CHATBOT_BASE_URL")
+    args = parser.parse_args()
+
+    cases = json.loads((HERE / "cases.json").read_text(encoding="utf-8"))["cases"]
+    base_url = os.getenv("CHATBOT_BASE_URL", "")
+    if args.live and not base_url:
+        print("--live needs CHATBOT_BASE_URL (e.g. http://localhost:8000)")
+        return 1
+
+    passed = failed = skipped = 0
+    for case in cases:
+        if case["type"] == "live" and args.live:
+            status, detail = run_live_case(case, base_url)
+        else:
+            status, detail = run_offline_case(case)
+        print(f"{status:4} {case['id']:32} {detail}")
+        passed += status == "PASS"
+        failed += status == "FAIL"
+        skipped += status == "SKIP"
+    print(f"\n{passed} passed, {failed} failed, {skipped} skipped "
+          f"({len(cases)} cases)")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -7,6 +7,10 @@ Live: https://ai-ml-chat-bot.vercel.app
 - `GROQ_API_KEY` (required, text chat) — rotate if ever exposed
 - `GOOGLE_API_KEY` (vision/OCR), `GOOGLE_VISION_MODEL` or `GOOGLE_MODEL`
 - `GROQ_MODEL`, `GROQ_VISION_MODEL` (optional)
+- `GROQ_FAST_MODEL` (optional, router: easy questions; unset = same as
+  `GROQ_MODEL`, so set a small/cheap Groq model to actually save cost)
+- `CHAT_CACHE_TTL_SECONDS` (optional, default 3600),
+  `CHAT_CACHE_MAX_ENTRIES` (optional, default 256)
 - `GOOGLE_SEARCH_API_KEY`, `GOOGLE_SEARCH_CSE_ID` (optional web search)
 - `ALLOWED_ORIGINS` (optional, comma-separated CORS origins)
 
@@ -67,3 +71,41 @@ Supersedes `chatbot-security-fix-2026-12-29.zip`. No deploy in this bundle.
 - Still pending (owner action): rotate `GROQ_API_KEY`; confirm
   `GOOGLE_VISION_MODEL`/`GOOGLE_MODEL` in Vercel; history auth if history
   becomes sensitive.
+
+### 2026-12-31 — AI-system layers: cache + router + evals (+ output guardrail)
+Audit vs the 7-layer model (system prompt, RAG, MCP, permission,
+guardrails, cache+router, logs+evals): system prompt + FAISS RAG already
+present, guardrails/logs partial, MCP/RBAC intentionally NOT added
+(public chatbot, no private data or actions to protect). Added the
+missing fitting layers in `Backend/ai_layers.py` (pure stdlib):
+- Cache (layer 6): in-process LRU + TTL (default 1h, 256 entries),
+  exact + near-duplicate (token Jaccard >= 0.92) matching. Only plain
+  context-free text questions are cached — never personal, weather/time/
+  sehri/location, OCR/PDF/image, web-search, history- or location-
+  dependent answers, and never error/fallback text. Per-instance only
+  (each warm Vercel instance has its own). Hit/miss logged; `/health`
+  shows cache stats; `/chat` response gains a `meta` field
+  (`cache`, `route`, `model`, `reason`) — frontend ignores it, unchanged.
+- Router (layer 6): short general questions -> `GROQ_FAST_MODEL`
+  (unset = `GROQ_MODEL`, i.e. no behaviour change until set); long,
+  compare/detail/code/math, multi-part, large-RAG, web-search, PDF and
+  image questions -> strong `GROQ_MODEL`. Route + model logged per request.
+- Guardrails (layer 5, strengthened): every model answer (text, search,
+  PDF, image/OCR) passes an output check that blocks API-key patterns,
+  env-var leaks and system-prompt disclosure. Existing prompt-injection
+  instructions, rate limit and security headers untouched.
+- Evals (layer 7): `Backend/evals/cases.json` (30 cases: routing, cache,
+  detectors, guardrail, prompt-injection guard presence, Bangla, live
+  RAG/refusal/general) + `Backend/evals/run_evals.py`. Offline, no keys:
+  `python3 Backend/evals/run_evals.py` (26 pass, 4 live skipped at
+  delivery). Live against a running backend:
+  `CHATBOT_BASE_URL=http://localhost:8000 python3 Backend/evals/run_evals.py --live`
+  — run before/after model or prompt changes.
+- Verified offline only (no API keys in the build environment): py_compile,
+  offline evals, stubbed endpoint smoke (cache hit = no model call,
+  fast/strong routing, meta + /health stats). Live model behaviour,
+  OCR/PDF/search flows not re-tested live; code paths unchanged except
+  the added guardrail/cache/router wrapping.
+- Still pending (owner action): rotate `GROQ_API_KEY`; set
+  `GROQ_FAST_MODEL` in Vercel to make the router save cost; confirm
+  `GOOGLE_VISION_MODEL`/`GOOGLE_MODEL`.

@@ -24,6 +24,35 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from dotenv import load_dotenv
 
+# AI-system layers: answer cache, model router, output guardrail (layer 5/6).
+# Pure-stdlib module so Backend/evals can test it offline without API keys.
+try:
+    from ai_layers import (
+        answer_cache,
+        check_output,
+        choose_route,
+        is_location_request,
+        is_ocr_request,
+        is_sehri_request,
+        is_time_request,
+        is_weather_request,
+    )
+except ImportError:  # when imported as Backend.main
+    from Backend.ai_layers import (
+        answer_cache,
+        check_output,
+        choose_route,
+        is_location_request,
+        is_ocr_request,
+        is_sehri_request,
+        is_time_request,
+        is_weather_request,
+    )
+
+# Per-request layer metadata (cache hit/miss, route, model) for the response.
+# Single dict reset at the start of each /chat call; read back by the endpoint.
+_last_layer_meta: dict = {}
+
 # LangChain Imports (lazy — loaded inside functions to avoid startup crashes)
 from langchain_core.messages import HumanMessage
 
@@ -460,28 +489,8 @@ def build_search_queries(message: str) -> list[str]:
     return deduped_queries
 
 
-def is_ocr_request(message: str) -> bool:
-    normalized_message = message.lower()
-    return any(
-        keyword in normalized_message
-        for keyword in ["ocr", "extract text", "read text", "scan text", "text in this image"]
-    )
 
 
-def is_location_request(message: str) -> bool:
-    normalized_message = message.lower()
-    return any(
-        keyword in normalized_message
-        for keyword in [
-            "my current location",
-            "where am i",
-            "where i am",
-            "my location",
-            "current location",
-            "trace my location",
-            "detect my location",
-        ]
-    )
 
 
 def is_direct_location_request(message: str) -> bool:
@@ -496,22 +505,10 @@ def is_direct_location_request(message: str) -> bool:
     return any(re.match(pattern, normalized_message) for pattern in direct_patterns)
 
 
-def is_weather_request(message: str) -> bool:
-    normalized_message = message.lower()
-    return any(keyword in normalized_message for keyword in ["weather", "forecast", "temperature"])
 
 
-def is_time_request(message: str) -> bool:
-    normalized_message = message.lower()
-    return any(
-        keyword in normalized_message
-        for keyword in ["what time", "current time", "real time", "time now", "local time"]
-    )
 
 
-def is_sehri_request(message: str) -> bool:
-    normalized_message = message.lower()
-    return any(keyword in normalized_message for keyword in ["sehri", "suhoor", "imsak"])
 
 
 def apply_location_to_message(message: str, location_primary: Optional[str]) -> str:
@@ -1445,14 +1442,18 @@ def run_full_web_search_chain(message: str, location_context: str = "") -> str:
     return answer
 
 
-def get_groq_llm():
-    """Primary LLM for all text chat — Groq free tier."""
+def get_groq_llm(model: Optional[str] = None):
+    """Primary LLM for all text chat — Groq free tier.
+
+    model=None keeps the old behaviour (GROQ_MODEL env / default); the
+    router passes an explicit model for fast vs strong routes.
+    """
     from langchain_groq import ChatGroq
     api_key = os.getenv("GROQ_API_KEY", "")
     if not api_key:
         raise RuntimeError("GROQ_API_KEY is not set. Get a free key at https://console.groq.com")
     return ChatGroq(
-        model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
+        model=model or os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
         temperature=0,
         groq_api_key=api_key,
     )
@@ -1569,10 +1570,12 @@ def do_text_chat(message: str, session_id: str) -> str:
     """Text-only path: Groq + RAG + optional web search (with page scraping + references)."""
     use_search = should_use_search(message)
     if use_search:
-        return run_full_web_search_chain(message)
+        return check_output(run_full_web_search_chain(message))
 
     rag_context = get_rag_response(message) or get_text_fallback_response()
     history = get_recent_chat_history(session_id, limit=12)
+    route = choose_route(message, rag_context_chars=len(rag_context or ""))
+    logger.info("router route=%s model=%s reason=%s", route.name, route.model, route.reason)
     prompt = build_context_prompt(
         message,
         rag_context=rag_context,
@@ -1580,8 +1583,8 @@ def do_text_chat(message: str, session_id: str) -> str:
         has_image=False,
         conversation_history=format_chat_history(history),
     )
-    resp = get_groq_llm().invoke([HumanMessage(content=prompt)])
-    return normalize_response_content(resp.content)
+    resp = get_groq_llm(model=route.model).invoke([HumanMessage(content=prompt)])
+    return check_output(normalize_response_content(resp.content))
 
 
 @traceable(name="image_chat_chain", run_type="chain")
@@ -1604,7 +1607,7 @@ def do_image_chat(message: str, image_base64: str, image_mime_type: str, session
 
     try:
         resp = get_gemini_llm().invoke([HumanMessage(content=content)])
-        return normalize_response_content(resp.content)
+        return check_output(normalize_response_content(resp.content))
     except Exception as exc:
         logger.warning("Gemini vision failed, trying Groq vision: %s", exc)
 
@@ -1617,7 +1620,7 @@ def do_image_chat(message: str, image_base64: str, image_mime_type: str, session
             {"type": "image_url", "image_url": {"url": f"data:{image_mime_type};base64,{image_base64}"}},
         ]
         resp = vision.invoke([HumanMessage(content=groq_content)])
-        return normalize_response_content(resp.content)
+        return check_output(normalize_response_content(resp.content))
     except Exception as exc:
         logger.warning("Groq vision failed, trying local OCR fallback: %s", exc)
 
@@ -1634,7 +1637,7 @@ def do_image_chat(message: str, image_base64: str, image_mime_type: str, session
         f"User request:\n{message}"
     )
     fallback_response = get_groq_llm().invoke([HumanMessage(content=fallback_prompt)])
-    return normalize_response_content(fallback_response.content)
+    return check_output(normalize_response_content(fallback_response.content))
 
 
 @traceable(name="pdf_chat_chain", run_type="chain")
@@ -1654,7 +1657,7 @@ def do_pdf_chat(message: str, document_base64: str, document_mime_type: str, ses
     )
 
     response = get_groq_llm().invoke([HumanMessage(content=prompt)])
-    return normalize_response_content(response.content)
+    return check_output(normalize_response_content(response.content))
 
 
 def build_error_payload(code: str, message: str, details: Optional[str] = None) -> dict:
@@ -1718,10 +1721,31 @@ def get_location_response(chat: ChatMessage) -> Optional[str]:
 def do_text_chat_with_context(message: str, session_id: str, location_context: str = "") -> str:
     use_search = should_use_search(message)
     if use_search:
-        return run_full_web_search_chain(message, location_context=location_context)
+        route = choose_route(message, use_search=True)
+        _last_layer_meta.update({"cache": "bypass", "route": route.name,
+                                 "model": route.model, "reason": route.reason})
+        logger.info("router route=%s model=%s reason=%s", route.name, route.model, route.reason)
+        return check_output(run_full_web_search_chain(message, location_context=location_context))
+
+    history = get_recent_chat_history(session_id, limit=12)
+    # Cache only plain, context-free questions: no prior history, no
+    # location. (The endpoint saves the current user message before calling
+    # us, so history[-1] is this question itself, not prior context.
+    # Personal/time-sensitive/weather/etc. are rejected inside the cache.)
+    prior_history = history[:-1] if history and history[-1][0] == "user" else history
+    cache_eligible = not prior_history and not location_context
+    if cache_eligible:
+        cached = answer_cache.get(message)
+        if cached is not None:
+            _last_layer_meta.update({"cache": "hit", "route": "cache", "model": None})
+            return cached
 
     rag_context = get_rag_response(message) or get_text_fallback_response()
-    history = get_recent_chat_history(session_id, limit=12)
+    route = choose_route(message, rag_context_chars=len(rag_context or ""))
+    _last_layer_meta.update({"cache": "miss" if cache_eligible else "bypass",
+                             "route": route.name, "model": route.model,
+                             "reason": route.reason})
+    logger.info("router route=%s model=%s reason=%s", route.name, route.model, route.reason)
     prompt = build_context_prompt(
         message,
         rag_context=rag_context,
@@ -1730,8 +1754,11 @@ def do_text_chat_with_context(message: str, session_id: str, location_context: s
         conversation_history=format_chat_history(history),
         location_context=location_context,
     )
-    resp = get_groq_llm().invoke([HumanMessage(content=prompt)])
-    return normalize_response_content(resp.content)
+    resp = get_groq_llm(model=route.model).invoke([HumanMessage(content=prompt)])
+    answer = check_output(normalize_response_content(resp.content))
+    if cache_eligible:
+        answer_cache.put(message, answer)
+    return answer
 
 
 @app.post("/chat")
@@ -1752,6 +1779,7 @@ async def chat_endpoint(chat: ChatMessage):
         user_content = f"{enriched_message}\n[PDF: {chat.document_name}]"
 
     save_chat_message(session_id, "user", user_content)
+    _last_layer_meta.clear()
 
     try:
         location_response = get_location_response(chat)
@@ -1785,7 +1813,10 @@ async def chat_endpoint(chat: ChatMessage):
             response_text = do_text_chat_with_context(enriched_message, session_id, location_context)
 
         save_chat_message(session_id, "assistant", response_text)
-        return {"response": response_text, "session_id": session_id}
+        payload = {"response": response_text, "session_id": session_id}
+        if _last_layer_meta:
+            payload["meta"] = dict(_last_layer_meta)
+        return payload
     except RuntimeError as e:
         return build_error_payload("runtime_error", str(e))
     except Exception as e:
@@ -1829,4 +1860,4 @@ def root():
 
 @app.get("/health")
 def health_check():
-    return {"status": "ok"}
+    return {"status": "ok", "cache": answer_cache.stats()}
