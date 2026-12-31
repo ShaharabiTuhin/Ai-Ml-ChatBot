@@ -268,7 +268,13 @@ async def rate_limit_chat(request: Request, call_next):
 # ---------------------------------------------------------------------------
 
 def get_retriever():
-    """Load the FAISS retriever lazily so the API can still start if embeddings are unavailable."""
+    """Load the FAISS retriever lazily so the API can still start if embeddings are unavailable.
+
+    Optional/local only: faiss-cpu + langchain-community + sentence-transformers
+    are not in the Vercel bundle (size limit; embeddings were never installed
+    there, so this always returned None in production). Knowledge Base
+    TF-IDF retrieval (kb.py) is the production RAG path.
+    """
     try:
         from langchain_community.embeddings import HuggingFaceEmbeddings
         from langchain_community.vectorstores import FAISS
@@ -1164,9 +1170,21 @@ def get_iiuc_tuition_fallback(max_results: int = 6) -> tuple[str, list[dict[str,
 
 @traceable(name="internet_search_tool", run_type="tool")
 def web_search(query: str) -> str:
+    # ddgs directly (duckduckgo-search / langchain-community dropped from
+    # the Vercel bundle for size; ddgs is the maintained successor).
     try:
-        from langchain_community.tools.ddg_search import DuckDuckGoSearchRun
-        return DuckDuckGoSearchRun().invoke(query) 
+        from ddgs import DDGS
+
+        results = DDGS().text(query, max_results=5) or []
+        lines = []
+        for item in results:
+            title = (item.get("title") or "").strip()
+            body = (item.get("body") or "").strip()
+            href = (item.get("href") or item.get("url") or "").strip()
+            parts = [part for part in (title, body, href) if part]
+            if parts:
+                lines.append(" — ".join(parts))
+        return "\n".join(lines)
     except Exception as exc:
         logger.warning("Web search failed: %s", exc)
         return ""
@@ -1221,10 +1239,16 @@ def search_web_with_sources(query: str, max_results: int = 5) -> tuple[str, list
             logger.warning("ddgs package unavailable: %s", exc)
 
         if not results:
-            from duckduckgo_search import DDGS
-            with DDGS() as ddgs:
-                for query_variant in search_queries:
-                    results.extend(list(ddgs.text(query_variant, max_results=max_results * 2)))
+            # Optional legacy fallback; duckduckgo-search is not in the
+            # Vercel bundle (ddgs above is the successor), so guard it.
+            try:
+                from duckduckgo_search import DDGS
+
+                with DDGS() as ddgs:
+                    for query_variant in search_queries:
+                        results.extend(list(ddgs.text(query_variant, max_results=max_results * 2)))
+            except Exception as exc:
+                logger.warning("duckduckgo_search fallback unavailable: %s", exc)
 
         sources: list[dict[str, str]] = []
         context_parts = []

@@ -265,3 +265,17 @@ missing fitting layers in `Backend/ai_layers.py` (pure stdlib):
 - Evals: +8 offline cases (tool mapping/aliases/unknown/dedupe,
   no prompt text in frontend, tool names sent, instructions
   server-side) — 62 cases total, 58 pass offline, 4 live skipped.
+
+### 2026-12-31 — Slim Vercel bundle (build failed: 501.20 MB > 500 MB)
+- New slim `pyproject.toml` (entrypoint `Backend.main:app`). Removed
+  unused/import-guarded deps: `langchain` (meta-package; subpackages
+  imported directly, `langchain-core` now explicit),
+  `langchain-community` + `faiss-cpu` (FAISS retriever needs
+  sentence-transformers, never in the bundle, so it never ran on
+  Vercel — Knowledge Base TF-IDF retrieval is the production RAG;
+  re-add locally with `pip install faiss-cpu langchain-community
+  sentence-transformers` if wanted), `langchainhub` (never imported),
+  `duckduckgo-search` (superseded by `ddgs`; `web_search()` now calls
+  `ddgs` directly and the legacy fallback import is guarded),
+  `pytesseract` (needs tesseract binary, absent on Vercel; Gemini
+  Vision is primary OCR). `uvicorn[standard]` -> plain `uvicorn`.

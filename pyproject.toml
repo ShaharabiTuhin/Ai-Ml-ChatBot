@@ -1,27 +1,41 @@
 [project]
 name = "ai-ml-chatbot"
-version = "1.0.0"
+version = "0.1.0"
+description = "AI/ML Research Assistant chatbot (FastAPI backend, static frontend)"
 requires-python = ">=3.12"
+# Slimmed 2026-12-31: Vercel bundle was 501.20 MB (limit 500 MB).
+# Removed (all unused or import-guarded in Backend/main.py):
+#   langchain            - meta-package; code imports langchain_core /
+#                          langchain_groq / langchain_google_genai directly
+#   langchain-community  - only used by optional FAISS retriever + old DDG
+#                          tool; web_search() now uses ddgs directly
+#   langchainhub         - never imported
+#   duckduckgo-search    - superseded by ddgs; legacy fallback import-guarded
+#   faiss-cpu            - FAISS path needs sentence-transformers (never in
+#                          bundle), so it never ran on Vercel; KB TF-IDF
+#                          retrieval (Backend/kb.py) is the production RAG.
+#                          For local FAISS: pip install faiss-cpu
+#                          langchain-community sentence-transformers
+#   pytesseract          - needs tesseract binary (absent on Vercel);
+#                          Gemini Vision is primary OCR, local fallback
+#                          import-guarded. For local OCR: pip install pytesseract
+# uvicorn[standard] -> uvicorn (extras unused; Vercel serves the ASGI app,
+# plain uvicorn kept for local runs).
 dependencies = [
     "fastapi",
-    "uvicorn[standard]",
+    "uvicorn",
     "python-dotenv",
-    "langchain",
-    "langchain-community",
+    "langchain-core",
     "langchain-google-genai",
     "langchain-groq",
     "groq",
-    "langchainhub",
-    "duckduckgo-search",
     "ddgs",
-    "faiss-cpu",
     "pydantic",
     "pillow",
-    "pytesseract",
     "langsmith",
     "pymupdf",
-    "beautifulsoup4>=4.12.0",
-    "httpx>=0.27.0",
+    "beautifulsoup4",
+    "httpx",
 ]
 
 [tool.vercel]
