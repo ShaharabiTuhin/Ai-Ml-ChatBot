@@ -6,6 +6,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AI Agent Interface</title>
     <link rel="preconnect" href="https://cdn.tailwindcss.com"><link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin><link rel="preconnect" href="https://unpkg.com" crossorigin>
+    <script>
+    // Theme: Dark / Light / System, persisted. Resolved theme goes on
+    // <html data-theme>, the user's choice on data-theme-choice.
+    (function(){try{var c=localStorage.getItem('chat_theme')||'dark';
+    if(!['dark','light','system'].includes(c))c='dark';
+    var r=c==='system'?(window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):c;
+    document.documentElement.dataset.theme=r;
+    document.documentElement.dataset.themeChoice=c;}catch(e){document.documentElement.dataset.theme='dark';}})();
+    </script>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
@@ -54,6 +63,46 @@
         #tools-btn{max-width:150px;flex-shrink:0} @media (max-width:640px){#tools-btn{max-width:104px;padding-left:8px;padding-right:8px}}
         #tools-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .copy-btn{opacity:.75;transition:opacity .18s} .assistant-wrap:hover .copy-btn,.copy-btn:focus-visible{opacity:1} .copy-btn.copied{color:#81c995;opacity:1}
+        /* Theme base + light overrides. The UI was built with dark
+           arbitrary Tailwind colours; light mode remaps those exact
+           classes so every surface (sidebar, messages, input, chips,
+           tables, code) stays readable — no white-on-white. */
+        body{background:#131314;color:#e3e3e3}
+        .gradient-text{background:linear-gradient(90deg,#4285f4,#9b72cb,#d96570);-webkit-background-clip:text;background-clip:text;color:transparent}
+        html[data-theme="light"] body{background:#f8fafd;color:#1f1f1f}
+        html[data-theme="light"] .bg-\[\#1e1f20\]{background-color:#ffffff}
+        html[data-theme="light"] .bg-\[\#282a2c\]{background-color:#f0f4f9}
+        html[data-theme="light"] .bg-\[\#333537\]{background-color:#e3e8ef}
+        html[data-theme="light"] .hover\:bg-\[\#333537\]:hover{background-color:#e3e8ef}
+        html[data-theme="light"] .hover\:bg-\[\#3c4043\]:hover{background-color:#d3dbe6}
+        html[data-theme="light"] .hover\:bg-\[\#2a2b2c\]:hover{background-color:#eef2f7}
+        html[data-theme="light"] .hover\:bg-\[\#1e1f20\]:hover{background-color:#eef2f7}
+        html[data-theme="light"] .text-\[\#e3e3e3\]{color:#1f1f1f}
+        html[data-theme="light"] .text-\[\#c4c7c5\]{color:#444746}
+        html[data-theme="light"] .text-\[\#9aa0a6\]{color:#5f6368}
+        html[data-theme="light"] .placeholder-\[\#c4c7c5\]::placeholder{color:#5f6368}
+        html[data-theme="light"] .border-\[\#333537\]{border-color:#d8dee6}
+        html[data-theme="light"] .prose strong,html[data-theme="light"] .prose b{color:#1f1f1f}
+        html[data-theme="light"] .prose a{color:#0b57d0}
+        html[data-theme="light"] .prose code,html[data-theme="light"] .prose pre{background:#eef2f7;color:#1f1f1f}
+        html[data-theme="light"] .prose pre code{background:transparent}
+        html[data-theme="light"] .prose hr{border-top-color:#d8dee6}
+        html[data-theme="light"] .prose blockquote{border-left-color:#d8dee6;color:#444746}
+        html[data-theme="light"] .prose th{background:#eef2f7}
+        html[data-theme="light"] .prose th,html[data-theme="light"] .prose td{border-color:#d8dee6}
+        html[data-theme="light"] .code-copy-btn{color:#444746;background:#e3e8ef}
+        html[data-theme="light"] .code-copy-btn:hover{color:#1f1f1f;background:#d3dbe6}
+        html[data-theme="light"] .skl{background:linear-gradient(90deg,#e3e8ef 25%,#f0f4f9 50%,#e3e8ef 75%);background-size:200% 100%}
+        html[data-theme="light"] #input-shell{box-shadow:0 2px 12px rgba(60,64,67,.18)}
+        /* Settings modal + theme segmented control */
+        #settings-overlay{background:rgba(0,0,0,.55)}
+        .theme-seg button{flex:1;padding:8px 4px;border-radius:999px;font-size:13px;color:#c4c7c5}
+        .theme-seg button[aria-pressed="true"]{background:#4285f4;color:#fff;font-weight:600}
+        html[data-theme="light"] .theme-seg button{color:#444746}
+        html[data-theme="light"] .theme-seg button[aria-pressed="true"]{background:#0b57d0;color:#fff}
+        /* Active chat in sidebar list */
+        .chat-row-active{background:#333537;box-shadow:inset 3px 0 0 #4285f4}
+        html[data-theme="light"] .chat-row-active{background:#dbe7fd;box-shadow:inset 3px 0 0 #0b57d0}
         @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}.copy-btn{opacity:1}}
         </style>
 </head>
@@ -115,9 +164,12 @@
             <p class="text-xs font-semibold text-[#c4c7c5] px-3 mb-2 mt-5 uppercase tracking-wider">My Chats</p>
             <div class="px-1 space-y-1">
                 <button type="button" onclick="startNewChat()"
-                    class="w-full flex items-center gap-3 px-3 py-2.5 rounded-full hover:bg-[#333537] transition-colors text-sm text-[#e3e3e3] text-left">
+                    class="w-full flex items-center gap-3 px-3 py-2.5 rounded-full bg-[#333537] hover:bg-[#3c4043] transition-colors text-sm font-medium text-[#e3e3e3] text-left">
                     <i class="ph ph-plus-circle text-xl text-blue-400"></i> New chat
                 </button>
+                <input id="chat-search" type="search" placeholder="Search chats"
+                    aria-label="Search your chats"
+                    class="w-full bg-[#282a2c] border border-[#333537] rounded-full px-3 py-2 text-sm text-[#e3e3e3] placeholder-[#c4c7c5] outline-none focus:ring-1 focus:ring-[#4285f4]">
                 <div id="chat-list" class="space-y-1" aria-live="polite">
                     <p class="text-xs text-[#c4c7c5] px-3 py-1">Sign in to see your saved chats.</p>
                 </div>
@@ -377,6 +429,37 @@
             </div>
         </div>
     </main>
+
+    <!-- Settings modal: theme + account -->
+    <div id="settings-overlay" class="fixed inset-0 z-[60] hidden items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="w-full max-w-sm bg-[#1e1f20] border border-[#333537] rounded-3xl shadow-2xl p-5 space-y-5 max-h-[90dvh] overflow-y-auto">
+            <div class="flex items-center justify-between">
+                <h2 id="settings-title" class="text-lg font-medium text-[#e3e3e3]">Settings</h2>
+                <button type="button" onclick="closeSettings()" aria-label="Close settings"
+                    class="p-2 rounded-full hover:bg-[#333537] text-[#c4c7c5]"><i class="ph ph-x text-xl pointer-events-none"></i></button>
+            </div>
+            <div>
+                <p class="text-xs font-semibold text-[#c4c7c5] uppercase tracking-wider mb-2">Theme</p>
+                <div class="theme-seg flex gap-1 bg-[#282a2c] border border-[#333537] rounded-full p-1" role="group" aria-label="Theme">
+                    <button type="button" data-theme-choice="dark" onclick="setThemeChoice('dark')" aria-pressed="true">Dark</button>
+                    <button type="button" data-theme-choice="light" onclick="setThemeChoice('light')" aria-pressed="false">Light</button>
+                    <button type="button" data-theme-choice="system" onclick="setThemeChoice('system')" aria-pressed="false">System</button>
+                </div>
+            </div>
+            <div>
+                <p class="text-xs font-semibold text-[#c4c7c5] uppercase tracking-wider mb-2">Account</p>
+                <div id="settings-account"></div>
+            </div>
+            <div>
+                <p class="text-xs font-semibold text-[#c4c7c5] uppercase tracking-wider mb-2">Chats</p>
+                <button type="button" onclick="closeSettings();startNewChat()"
+                    class="w-full flex items-center gap-3 px-3 py-2.5 rounded-full bg-[#333537] hover:bg-[#3c4043] transition-colors text-sm text-[#e3e3e3] text-left">
+                    <i class="ph ph-plus-circle text-xl text-blue-400"></i> Start a new chat
+                </button>
+                <p class="text-[11px] text-[#9aa0a6] mt-2">Old chats are in the left sidebar under My Chats — click one to open it.</p>
+            </div>
+        </div>
+    </div>
 
     <script>
         // State management
@@ -929,10 +1012,77 @@
             historyHydrated = true;
         }
 
+        // ---- Theme (Dark / Light / System) + Settings modal ----
+        function resolvedTheme(choice) {
+            return choice === 'system'
+                ? (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+                : choice;
+        }
+        function setThemeChoice(choice) {
+            if (!['dark','light','system'].includes(choice)) choice = 'dark';
+            localStorage.setItem('chat_theme', choice);
+            document.documentElement.dataset.themeChoice = choice;
+            document.documentElement.dataset.theme = resolvedTheme(choice);
+            document.querySelectorAll('[data-theme-choice]').forEach(b =>
+                b.setAttribute('aria-pressed', String(b.dataset.themeChoice === choice)));
+        }
+        window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
+            if (document.documentElement.dataset.themeChoice === 'system')
+                document.documentElement.dataset.theme = resolvedTheme('system');
+        });
+        function openSettings() {
+            setThemeChoice(document.documentElement.dataset.themeChoice || 'dark');
+            renderSettingsAccount();
+            const ov = document.getElementById('settings-overlay');
+            ov.classList.remove('hidden'); ov.classList.add('flex');
+        }
+        function closeSettings() {
+            const ov = document.getElementById('settings-overlay');
+            ov.classList.add('hidden'); ov.classList.remove('flex');
+        }
+        document.getElementById('settings-overlay').addEventListener('click', (e) => {
+            if (e.target.id === 'settings-overlay') closeSettings();
+        });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSettings(); });
+        function renderSettingsAccount() {
+            const box = document.getElementById('settings-account');
+            if (!box) return;
+            if (typeof currentUser !== 'undefined' && currentUser) {
+                const avatarUrl = currentUser.user_metadata && currentUser.user_metadata.avatar_url;
+                const avatar = avatarUrl
+                    ? `<img src="${escapeHtml(avatarUrl)}" alt="" class="w-9 h-9 rounded-full object-cover" referrerpolicy="no-referrer">`
+                    : `<span class="w-9 h-9 rounded-full bg-[#4285f4] text-white flex items-center justify-center font-semibold">${escapeHtml((currentUser.email || 'U').trim().charAt(0).toUpperCase())}</span>`;
+                box.innerHTML = `
+                    <div class="flex items-center gap-3 mb-3">${avatar}
+                        <span class="flex-1 min-w-0">
+                            <span class="block truncate text-sm text-[#e3e3e3]">${escapeHtml(currentUser.email || 'Signed in')}</span>
+                            <span class="block text-[11px] text-[#9aa0a6]">Chats saved to your account</span>
+                        </span>
+                    </div>
+                    <button type="button" id="settings-logout-btn"
+                        class="w-full px-3 py-2.5 rounded-full bg-[#333537] hover:bg-[#3c4043] transition-colors text-sm text-[#e3e3e3]">Log out</button>`;
+                document.getElementById('settings-logout-btn').addEventListener('click', async () => {
+                    if (typeof supabaseClient !== 'undefined' && supabaseClient) await supabaseClient.auth.signOut();
+                    closeSettings();
+                });
+            } else {
+                box.innerHTML = `
+                    <p class="text-sm text-[#c4c7c5] mb-3">You are chatting as a guest. Sign in to save chats and open them on any device.</p>
+                    <button type="button" id="settings-login-btn"
+                        class="w-full px-3 py-2.5 rounded-full bg-[#4285f4] hover:bg-[#5b9bff] transition-colors text-sm font-medium text-white">Log in / Sign up</button>`;
+                document.getElementById('settings-login-btn').addEventListener('click', () => {
+                    closeSettings();
+                    if (window.innerWidth < 768 && !sidebarOpen) toggleSidebar();
+                    document.getElementById('auth-email').focus();
+                });
+            }
+        }
+
         function handleSidebarFeature(feature) {
             const inputField = document.getElementById('chat-input');
             const greeting = document.getElementById('greeting');
 
+            if (feature === 'settings') { openSettings(); return; }
             if (greeting) {
                 greeting.style.display = 'none';
             }
@@ -948,15 +1098,6 @@
                     toggleTools();
                 }
                 appendAssistantMessage('Active Agents panel opened. Choose Deep Search, OCR, or RAG tool.');
-                scrollChat(true);
-                return;
-            }
-
-            if (feature === 'settings') {
-                if (!proOpen) {
-                    togglePro();
-                }
-                appendAssistantMessage('Settings opened. Choose Fast, Think, or Pro mode.');
                 scrollChat(true);
                 return;
             }
@@ -1146,6 +1287,7 @@
             authStatusEl.className = 'text-[11px] ' + (isError ? 'text-red-400' : 'text-[#c4c7c5]');
         }
         function renderAuthState() {
+            renderSettingsAccount();
             const out = document.getElementById('auth-logged-out');
             const inn = document.getElementById('auth-logged-in');
             if (currentUser) {
@@ -1166,6 +1308,7 @@
             const t = String(text || '').trim().replace(/\s+/g, ' ');
             return t.length > 48 ? t.slice(0, 48) + '…' : (t || 'New chat');
         }
+        let chatSearchQuery = '';
         function renderChatList() {
             const list = document.getElementById('chat-list');
             if (!currentUser) return;
@@ -1173,8 +1316,14 @@
                 list.innerHTML = '<p class="text-xs text-[#c4c7c5] px-3 py-1">No saved chats yet. Send a message and it will be saved here.</p>';
                 return;
             }
-            list.innerHTML = userChats.map(chat => `
-                <div class="flex items-center gap-1 px-2 py-1 rounded-full ${chat.id === currentChatId ? 'bg-[#333537]' : 'hover:bg-[#2a2b2c]'}">
+            const q = chatSearchQuery.trim().toLowerCase();
+            const shown = q ? userChats.filter(c => (c.title || '').toLowerCase().includes(q)) : userChats;
+            if (!shown.length) {
+                list.innerHTML = '<p class="text-xs text-[#c4c7c5] px-3 py-1">No chats match your search.</p>';
+                return;
+            }
+            list.innerHTML = shown.map(chat => `
+                <div class="flex items-center gap-1 px-2 py-1 rounded-full ${chat.id === currentChatId ? 'chat-row-active' : 'hover:bg-[#2a2b2c]'}" ${chat.id === currentChatId ? 'aria-current="true"' : ''}>
                     <button type="button" data-open-chat="${chat.id}"
                         class="flex-1 min-w-0 text-left px-2 py-1.5 text-[13px] text-[#e3e3e3] truncate" title="${escapeHtml(chat.title)}">${escapeHtml(chat.title)}</button>
                     <button type="button" data-delete-chat="${chat.id}" data-chat-title="${escapeHtml(chat.title)}"
@@ -1254,6 +1403,10 @@
             }
             authSetStatus(successText || '');
         }
+        document.getElementById('chat-search').addEventListener('input', (e) => {
+            chatSearchQuery = e.target.value || '';
+            renderChatList();
+        });
         document.getElementById('auth-signin-btn').addEventListener('click', () => {
             if (!supabaseClient) { authSetStatus('Login is not set up yet (Supabase config missing).', true); return; }
             handleAuthResult(supabaseClient.auth.signInWithPassword({

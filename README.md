@@ -305,3 +305,18 @@ missing fitting layers in `Backend/ai_layers.py` (pure stdlib):
   whitespace/quotes, so a pasted `"llama-3.1-8b-instant"` still works.
   Correct Vercel value: `llama-3.1-8b-instant` (no quotes).
 - Evals: +2 cases (env-quote cleaning, fallback retry present).
+
+### 2026-12-31 — Settings (theme + account) and chat switching
+- Settings sidebar entry now opens a real settings modal: Theme
+  Dark / Light / System (persisted in localStorage `chat_theme`,
+  applies immediately, System follows the OS), Account section
+  (avatar/email + Log out when signed in; Log in / Sign up shortcut
+  when guest), and a New chat shortcut. Sidebar account unchanged.
+- Light theme remaps the dark Tailwind colour classes so sidebar,
+  messages, input, chips, tables and code boxes stay readable.
+- My Chats: prominent New chat button, Search chats filter box,
+  active chat highlighted with an accent bar; click any old chat to
+  open it, trash icon deletes (existing behaviour kept). Project
+  Features stays in the left sidebar.
+- Evals: +3 source cases (settings/theme, light readability,
+  chat search/active row).

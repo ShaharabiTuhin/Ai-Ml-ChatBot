@@ -616,6 +616,41 @@
         "attempts.append((strong, None))",
         "\"fallback\": True"
       ]
+    },
+    {
+      "id": "frontend-settings-theme",
+      "type": "source_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "chat_theme",
+        "data-theme-choice=\"light\"",
+        "data-theme-choice=\"system\"",
+        "function setThemeChoice",
+        "function openSettings",
+        "settings-logout-btn",
+        "settings-login-btn"
+      ]
+    },
+    {
+      "id": "frontend-light-theme-readable",
+      "type": "source_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "html[data-theme=\"light\"] body{background:#f8fafd",
+        "html[data-theme=\"light\"] .prose strong",
+        "html[data-theme=\"light\"] .prose th"
+      ]
+    },
+    {
+      "id": "frontend-chat-switch-search",
+      "type": "source_contains",
+      "file": "../../Frontend/index.html",
+      "needles": [
+        "id=\"chat-search\"",
+        "chatSearchQuery",
+        "chat-row-active",
+        "aria-current"
+      ]
     }
   ],
   "description": "Fixed eval set for Ai-Ml-ChatBot layers (cache, router, guardrails, detectors). Offline checks need no API keys. Live checks (--live) post the question to a running backend and check the answer text."
