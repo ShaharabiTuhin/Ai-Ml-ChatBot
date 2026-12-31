@@ -291,3 +291,17 @@ missing fitting layers in `Backend/ai_layers.py` (pure stdlib):
 - The red "Anonymous sign-ins are disabled" notice is no longer
   shown; guest mode is intended.
 - Evals: +4 offline cases — 66 cases total, 62 pass, 4 live skipped.
+
+### 2026-12-31 — Fast mode fallback (no more chat_failed on bad model name)
+- Live bug: Pro worked, Fast returned `chat_failed` — the fast-model call
+  failed (invalid/unavailable `GROQ_FAST_MODEL` value on Groq) and the error
+  surfaced to the user.
+- Fix: every Groq text call now goes through `invoke_groq_text()` — if the
+  requested model fails for any reason it retries once with the strong
+  `GROQ_MODEL` and returns that answer; response meta notes
+  `fallback: true` and the model that actually answered. Think mode also
+  retries plain if `reasoning_effort` is rejected at call time.
+- `GROQ_FAST_MODEL`/`GROQ_MODEL` env values are cleaned of surrounding
+  whitespace/quotes, so a pasted `"llama-3.1-8b-instant"` still works.
+  Correct Vercel value: `llama-3.1-8b-instant` (no quotes).
+- Evals: +2 cases (env-quote cleaning, fallback retry present).

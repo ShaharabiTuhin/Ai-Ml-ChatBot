@@ -31,6 +31,8 @@ try:
         answer_cache,
         check_output,
         choose_route,
+        clean_model_name,
+        strong_model,
         normalize_mode,
         normalize_tools,
         tool_instructions,
@@ -45,6 +47,8 @@ except ImportError:  # when imported as Backend.main
         answer_cache,
         check_output,
         choose_route,
+        clean_model_name,
+        strong_model,
         normalize_mode,
         normalize_tools,
         tool_instructions,
@@ -1511,7 +1515,7 @@ def run_full_web_search_chain(message: str, location_context: str = "", mode: Op
 
     try:
         route = choose_route(message, use_search=True, mode=mode)
-        resp = get_groq_llm(model=route.model, mode=mode).invoke([HumanMessage(content=prompt)])
+        resp = invoke_groq_text(prompt, model=route.model, mode=mode)
         answer = normalize_response_content(resp.content)
     except Exception as exc:
         logger.warning("LLM call failed in run_full_web_search_chain: %s", exc)
@@ -1564,7 +1568,7 @@ def get_groq_llm(model: Optional[str] = None, mode: Optional[str] = None):
     api_key = os.getenv("GROQ_API_KEY", "")
     if not api_key:
         raise RuntimeError("GROQ_API_KEY is not set. Get a free key at https://console.groq.com")
-    chosen = model or os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    chosen = clean_model_name(model) or strong_model()
     kwargs = {}
     if normalize_mode(mode) == "think":
         kwargs["max_tokens"] = 4096
@@ -1576,6 +1580,46 @@ def get_groq_llm(model: Optional[str] = None, mode: Optional[str] = None):
     except TypeError:
         logger.warning("ChatGroq rejected think settings %s; plain client", kwargs)
         return ChatGroq(model=chosen, temperature=0, groq_api_key=api_key)
+
+
+def invoke_groq_text(prompt: str, model: Optional[str] = None,
+                     mode: Optional[str] = None):
+    """Invoke Groq with automatic fallback so a bad model name never
+    surfaces as chat_failed.
+
+    Attempt order: requested model/mode -> same model plain (Think
+    reasoning_effort rejected at call time) -> strong GROQ_MODEL plain
+    (Fast model invalid/unavailable on Groq). Meta notes any fallback.
+    """
+    requested = clean_model_name(model) or strong_model()
+    strong = strong_model()
+    attempts = [(requested, mode)]
+    if normalize_mode(mode) == "think":
+        attempts.append((requested, None))
+    if requested != strong:
+        attempts.append((strong, None))
+    last_exc = None
+    for index, (attempt_model, attempt_mode) in enumerate(attempts):
+        try:
+            resp = get_groq_llm(model=attempt_model, mode=attempt_mode).invoke(
+                [HumanMessage(content=prompt)])
+            if index:
+                logger.warning("groq fallback used: requested=%s mode=%s "
+                               "served_by=%s", requested, mode, attempt_model)
+                _last_layer_meta.update({
+                    "model": attempt_model,
+                    "fallback": True,
+                    "reason": (_last_layer_meta.get("reason", "") +
+                               f" | fallback: {requested} failed, "
+                               f"answered by {attempt_model}").strip(" |"),
+                })
+            return resp
+        except Exception as exc:  # model invalid/unavailable, param rejected...
+            last_exc = exc
+            logger.warning("groq call failed model=%s mode=%s: %s",
+                           attempt_model, attempt_mode, exc)
+    raise last_exc
+
 
 
 def get_gemini_llm():
@@ -1705,7 +1749,7 @@ def do_text_chat(message: str, session_id: str, mode: Optional[str] = None, tool
     )
     if route.mode == "think":
         prompt += THINK_INSTRUCTION
-    resp = get_groq_llm(model=route.model, mode=mode).invoke([HumanMessage(content=prompt)])
+    resp = invoke_groq_text(prompt, model=route.model, mode=mode)
     return check_output(normalize_response_content(resp.content))
 
 
@@ -1766,7 +1810,7 @@ def do_image_chat(message: str, image_base64: str, image_mime_type: str, session
     )
     route = choose_route(message, mode=mode)
     _last_layer_meta.update({"mode": route.mode, "route": route.name, "model": route.model, "reason": "OCR fallback text model: " + route.reason})
-    fallback_response = get_groq_llm(model=route.model, mode=mode).invoke([HumanMessage(content=fallback_prompt + (THINK_INSTRUCTION if route.mode == "think" else ""))])
+    fallback_response = invoke_groq_text(fallback_prompt + (THINK_INSTRUCTION if route.mode == "think" else ""), model=route.model, mode=mode)
     return check_output(normalize_response_content(fallback_response.content))
 
 
@@ -1793,7 +1837,7 @@ def do_pdf_chat(message: str, document_base64: str, document_mime_type: str, ses
                              "reason": route.reason})
     if route.mode == "think":
         prompt += THINK_INSTRUCTION
-    response = get_groq_llm(model=route.model, mode=mode).invoke([HumanMessage(content=prompt)])
+    response = invoke_groq_text(prompt, model=route.model, mode=mode)
     return check_output(normalize_response_content(response.content))
 
 
@@ -1902,7 +1946,7 @@ def do_text_chat_with_context(message: str, session_id: str, location_context: s
     )
     if route.mode == "think":
         prompt += THINK_INSTRUCTION
-    resp = get_groq_llm(model=route.model, mode=mode).invoke([HumanMessage(content=prompt)])
+    resp = invoke_groq_text(prompt, model=route.model, mode=mode)
     answer = check_output(normalize_response_content(resp.content))
     if cache_eligible:
         answer_cache.put(message, answer, mode=mode)

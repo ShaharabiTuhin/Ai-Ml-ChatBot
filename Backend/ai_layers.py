@@ -371,16 +371,29 @@ class Route:
     mode: str = "auto"  # "fast" | "think" | "pro" | "auto"
 
 
+def clean_model_name(value) -> str:
+    """Strip whitespace and surrounding quotes from an env model name.
+
+    Vercel env values are sometimes pasted as ' "llama-3.1-8b-instant" '
+    with quotes/spaces; Groq then rejects the model and every Fast-mode
+    request fails. Cleaning here makes that paste harmless.
+    """
+    cleaned = str(value or "").strip()
+    while len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in "\"'`":
+        cleaned = cleaned[1:-1].strip()
+    return cleaned
+
+
 def strong_model() -> str:
-    return os.getenv("GROQ_MODEL", STRONG_MODEL_DEFAULT)
+    return clean_model_name(os.getenv("GROQ_MODEL", "")) or STRONG_MODEL_DEFAULT
 
 
 def fast_model() -> str:
-    return os.getenv("GROQ_FAST_MODEL", "").strip() or strong_model()
+    return clean_model_name(os.getenv("GROQ_FAST_MODEL", "")) or strong_model()
 
 
 def fast_model_configured() -> bool:
-    return bool(os.getenv("GROQ_FAST_MODEL", "").strip())
+    return bool(clean_model_name(os.getenv("GROQ_FAST_MODEL", "")))
 
 
 def choose_route(

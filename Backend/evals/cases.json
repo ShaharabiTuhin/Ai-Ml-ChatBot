@@ -598,6 +598,24 @@
       "needles": [
         "/anonymous/i.test"
       ]
+    },
+    {
+      "id": "fast-model-env-quotes-stripped",
+      "type": "model_env_clean",
+      "strong_env": " \"strong-test-model\" ",
+      "fast_env": " \"llama-3.1-8b-instant\" ",
+      "expect_model": "llama-3.1-8b-instant"
+    },
+    {
+      "id": "groq-fallback-retry-strong",
+      "type": "source_contains",
+      "file": "../main.py",
+      "needles": [
+        "def invoke_groq_text",
+        "fallback: {requested} failed",
+        "attempts.append((strong, None))",
+        "\"fallback\": True"
+      ]
     }
   ],
   "description": "Fixed eval set for Ai-Ml-ChatBot layers (cache, router, guardrails, detectors). Offline checks need no API keys. Live checks (--live) post the question to a running backend and check the answer text."

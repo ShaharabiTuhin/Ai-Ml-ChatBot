@@ -32,6 +32,8 @@ from ai_layers import (  # noqa: E402
     AnswerCache,
     check_output,
     choose_route,
+    clean_model_name,
+    fast_model,
     is_cacheable_question,
     is_ocr_request,
     is_sehri_request,
@@ -203,6 +205,22 @@ def run_offline_case(case: dict) -> tuple:
             ok = ok and case["expect_instruction_contains"] in joined
         return ("PASS" if ok else "FAIL",
                 f"tools={got} instructions={len(instructions)}")
+    if kind == "model_env_clean":
+        saved = {k: os.environ.get(k) for k in ("GROQ_MODEL", "GROQ_FAST_MODEL")}
+        try:
+            os.environ["GROQ_MODEL"] = case["strong_env"]
+            os.environ["GROQ_FAST_MODEL"] = case["fast_env"]
+            got_clean = clean_model_name(case["fast_env"])
+            got_fast = fast_model()
+            route = choose_route("hi", mode="fast")
+        finally:
+            for k, v in saved.items():
+                if v is None: os.environ.pop(k, None)
+                else: os.environ[k] = v
+        ok = (got_clean == case["expect_model"] and got_fast == case["expect_model"]
+              and route.model == case["expect_model"])
+        return ("PASS" if ok else "FAIL",
+                f"clean={got_clean!r} fast={got_fast!r} route_model={route.model!r}")
     if kind == "live":
         return ("SKIP", "live case (run with --live)")
     return ("FAIL", f"unknown case type {kind!r}")
